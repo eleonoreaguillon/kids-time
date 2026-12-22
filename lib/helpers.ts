@@ -87,6 +87,17 @@ export function timeStrToISO(dateStr: string, timeStr: string): string {
   return new Date(`${dateStr}T${timeStr}:00`).toISOString();
 }
 
+// Tournages de nuit : une heure saisie nettement avant le debut (plus de 6h
+// d'ecart) appartient au lendemain (debut 20h, fin 0h30). Un petit ecart reste
+// une erreur de saisie et n'est pas deplace.
+export function afterMidnight(iso: string, startISO: string | undefined): string {
+  if (!startISO) return iso;
+  const t = new Date(iso);
+  if (new Date(startISO).getTime() - t.getTime() <= 6 * 3600 * 1000) return iso;
+  t.setDate(t.getDate() + 1);
+  return t.toISOString();
+}
+
 export function isoToTimeStr(iso: string | undefined): string {
   if (!iso) return "";
   return new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
