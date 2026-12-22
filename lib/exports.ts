@@ -123,7 +123,7 @@ export function exportDayToPDF(project: Project, dateStr: string) {
   <h1>KidsTime — Récapitulatif par enfant</h1><h2>${dateLabel} · ${project.name}</h2>`;
   for (const role of ALL_ROLES) { const rr = allRows.filter(r => r._child?.role === role); if (rr.length > 0) { html += `<h3 style="color:${ROLE_PRINT_COLORS[role]};border-color:${ROLE_PRINT_COLORS[role]}">${ROLE_LABELS[role]} (${rr.length})</h3>`; html += rr.map(childTable).join(""); } }
   const nr = allRows.filter(r => !r._child?.role); if (nr.length > 0) { html += `<h3>Statut non défini (${nr.length})</h3>`; html += nr.map(childTable).join(""); }
-  html += `<div class="footer">Généré par KidsTime · Éléonore Aguillon · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
+  html += `<div class="footer">Généré par KidsTime · Outil conçu par Éléonore Aguillon · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
   const w = window.open("", "_blank"); if (w) { w.document.write(html); w.document.close(); setTimeout(() => w.print(), 500); }
 }
 
@@ -298,7 +298,7 @@ export function exportChildAllDays(project: Project, child: Child, dateRanges?: 
   </tr></thead><tbody>`;
   for (const [dateStr, day] of days) { html += childTable(dateStr, day); }
   html += `</tbody></table>
-  <div class="footer">Généré par KidsTime · Éléonore Aguillon · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
+  <div class="footer">Généré par KidsTime · Outil conçu par Éléonore Aguillon · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
   const w = window.open("", "_blank"); if (w) { w.document.write(html); w.document.close(); setTimeout(() => w.print(), 500); }
 }
 
@@ -459,6 +459,6 @@ export function exportProjectGlobalPDF(project: Project, selectedIds?: string[],
     </table></div>`;
   }
 
-  html += `<div class="footer">Généré par KidsTime · Éléonore Aguillon · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
+  html += `<div class="footer">Généré par KidsTime · Outil conçu par Éléonore Aguillon · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
   const w = window.open("", "_blank"); if (w) { w.document.write(html); w.document.close(); setTimeout(() => w.print(), 500); }
 }
