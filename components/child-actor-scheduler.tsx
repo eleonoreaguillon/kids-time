@@ -3401,6 +3401,9 @@ function ChildCard({ child, session, stats, maxWork, breakAfter, maxAmplitude, v
   const [indivModal, setIndivModal] = useState<{ mode: "transition" } | null>(null);
   const [deleteEventIdx, setDeleteEventIdx] = useState<number | null>(null);
   const [editTypeIdx, setEditTypeIdx] = useState<number | null>(null);
+  const [resetStep, setResetStep] = useState<0 | 1 | 2>(0);
+  const [resetWord, setResetWord] = useState("");
+  function closeReset() { setResetStep(0); setResetWord(""); }
   const [editTime, setEditTime] = useState("");
   const workPct  = stats ? Math.min(100, (stats.workMin / maxWork) * 100) : 0;
   const ampPct   = stats ? Math.min(100, (stats.amplitudeMin / maxAmplitude) * 100) : 0;
@@ -3514,12 +3517,36 @@ function ChildCard({ child, session, stats, maxWork, breakAfter, maxAmplitude, v
 
           <div className={`flex gap-2 flex-wrap ${locked ? "hidden" : ""}`}>
             {session?.status !== "done" && events.length > 0 && <button onClick={onCancelLastEvent} className="text-xs text-amber-400 border border-amber-800/60 px-3 py-2 rounded-lg">↩ Annuler</button>}
-            {session?.start_time && session?.status !== "done" && <button onClick={onCancelSession} className="text-xs text-red-400 border border-red-800/60 px-3 py-2 rounded-lg">🗑 Réinitialiser</button>}
+            {session?.start_time && session?.status !== "done" && <button onClick={() => setResetStep(1)} className="text-xs text-red-400 border border-red-800/60 px-3 py-2 rounded-lg">🗑 Réinitialiser</button>}
             {session?.status === "done" && <button onClick={onReopenSession} className="text-xs text-blue-400 border border-blue-800/60 px-3 py-2 rounded-lg">↩ Rouvrir</button>}
           </div>
         </div>
       )}
 
+      {resetStep > 0 && !locked && (
+        <Modal title={resetStep === 1 ? "Réinitialiser la journée ?" : "Dernière confirmation"} onClose={closeReset}>
+          <div className="space-y-4">
+            <div className="bg-red-950/30 border border-red-800/60 rounded-xl p-3 text-xs space-y-2">
+              <div className="text-red-300 font-bold">Action irréversible</div>
+              <div className="text-slate-300">
+                Toutes les heures de <b className="text-white">{child.first_name} {child.last_name}</b> pour cette journée (début, pauses, déjeuner, fin) seront effacées.
+              </div>
+            </div>
+            {resetStep === 2 && (
+              <>
+                <div className="text-xs text-slate-300">Pour confirmer, écris <b className="text-white">EFFACER</b> ci-dessous.</div>
+                <input value={resetWord} onChange={e => setResetWord(e.target.value)} autoCapitalize="characters" className="w-full bg-slate-800 border border-slate-600 rounded-xl px-3 py-2.5 text-white text-sm" />
+              </>
+            )}
+            <div className="flex gap-2">
+              <Btn variant="ghost" className="flex-1" onClick={closeReset}>Annuler</Btn>
+              {resetStep === 1
+                ? <button onClick={() => setResetStep(2)} className="flex-1 bg-red-700 hover:bg-red-600 text-white py-3 rounded-xl text-sm font-bold">Continuer</button>
+                : <button disabled={resetWord.trim().toUpperCase() !== "EFFACER"} onClick={() => { onCancelSession(); closeReset(); }} className="flex-1 bg-red-700 hover:bg-red-600 disabled:opacity-40 text-white py-3 rounded-xl text-sm font-bold">Effacer</button>}
+            </div>
+          </div>
+        </Modal>
+      )}
       {deleteEventIdx !== null && session?.events?.[deleteEventIdx] && (() => {
         const ev = session.events[deleteEventIdx];
         const evLabels: Record<string, string> = {
