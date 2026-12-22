@@ -6,7 +6,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { supabase } from "./supabase";
-import type { Project, Rules, Session, VacationPeriod } from "./types";
+import type { Project, Rules, Session, ShootingDay, VacationPeriod } from "./types";
+import { applyDayChanges, type DayChanges } from "./daySync";
 
 const KT_CACHE_V = 1;
 export const ktProjectKey = (id: string) => `kt_proj_v${KT_CACHE_V}_${id}`;
@@ -18,6 +19,7 @@ const KT_QUEUE_KEY = `kt_queue_v${KT_CACHE_V}`;
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type QueueOp =
+  | { kind: "day_changes";    data: DayChanges }
   | { kind: "day_upsert";     data: { id: string; project_id: string; date: string; child_ids: string[]; sessions: Record<string, Session> } }
   | { kind: "child_upsert";   data: { id: string; project_id: string; first_name: string; last_name: string; dob: string; vacation_periods: any[]; child_role: string | null; derogations: any[]; school_tracking: boolean; school_periods: VacationPeriod[]; archived: boolean } }
   | { kind: "child_delete";   data: { id: string } }
@@ -108,14 +110,27 @@ export function ktQueueCount(): number {
   return ktGetQueue().length;
 }
 
-export async function ktReplayQueue(): Promise<number> {
+// Une seule synchronisation a la fois
+let replaying: Promise<number> | null = null;
+export function ktReplayQueue(): Promise<number> {
+  replaying ??= replayOnce().finally(() => { replaying = null; });
+  return replaying;
+}
+
+async function replayOnce(): Promise<number> {
   if (typeof navigator !== "undefined" && !navigator.onLine) return ktQueueCount();
   const queue = ktGetQueue();
-  const remaining: QueueOp[] = [];
+  const sent: string[] = [];
+  const failedDays = new Set<string>();
   for (const op of queue) {
+    // Les changements d'une meme journee partent dans l'ordre de saisie
+    const dayKey = op.kind === "day_changes" ? op.data.p_project_id + op.data.p_date : null;
+    if (dayKey && failedDays.has(dayKey)) continue;
     try {
       let error: any = null;
-      if (op.kind === "day_upsert") {
+      if (op.kind === "day_changes") {
+        ({ error } = await supabase.rpc("apply_day_changes", op.data));
+      } else if (op.kind === "day_upsert") {
         ({ error } = await supabase.from("shooting_days").upsert(op.data, { onConflict: "id" }));
       } else if (op.kind === "child_upsert") {
         ({ error } = await supabase.from("children").upsert(op.data, { onConflict: "id" }));
@@ -132,9 +147,27 @@ export async function ktReplayQueue(): Promise<number> {
       } else if (op.kind === "project_delete") {
         ({ error } = await supabase.from("projects").delete().eq("id", op.data.id));
       }
-      if (error) remaining.push(op);
-    } catch { remaining.push(op); }
+      if (!error) sent.push(JSON.stringify(op));
+      else if (dayKey) failedDays.add(dayKey);
+    } catch { if (dayKey) failedDays.add(dayKey); }
   }
+  // Relit la file : des saisies ont pu s'ajouter pendant l'envoi
+  const remaining = ktGetQueue().filter(op => {
+    const i = sent.indexOf(JSON.stringify(op));
+    if (i === -1) return true;
+    sent.splice(i, 1);
+    return false;
+  });
   ktSetQueue(remaining);
   return remaining.length;
+}
+
+export function ktHasPendingDay(projectId: string, date: string): boolean {
+  return ktGetQueue().some(q => q.kind === "day_changes" && q.data.p_project_id === projectId && q.data.p_date === date);
+}
+
+// Version du serveur + saisies de ce telephone pas encore envoyees
+export function ktWithPendingChanges(day: ShootingDay): ShootingDay {
+  if (day.locked_at) return day;
+  return ktGetQueue().reduce((d, q) => q.kind === "day_changes" && q.data.p_project_id === d.project_id && q.data.p_date === d.date ? applyDayChanges(d, q.data) : d, day);
 }

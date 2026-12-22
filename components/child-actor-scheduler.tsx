@@ -19,8 +19,9 @@ import {
 } from "@/lib/exports";
 import {
   ktCacheProject, ktCacheProjectList, ktEnqueue, ktLoadProject, ktLoadProjectList,
-  ktProjectKey, ktQueueCount, ktReplayQueue, type QueueOp,
+  ktProjectKey, ktQueueCount, ktReplayQueue, ktHasPendingDay, ktWithPendingChanges, type QueueOp,
 } from "@/lib/offline";
+import { applyDayChanges, diffDay, type DayChanges } from "@/lib/daySync";
 
 // Re-export pour conserver les imports externes (app/share/[token]/page.tsx)
 export {
@@ -287,7 +288,7 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
       ]);
       if (pErr || !proj) throw pErr || new Error("no_project");
       const shootingDays: Record<string, ShootingDay> = {};
-      (days || []).forEach((d: ShootingDay) => { if (shootingDays[d.date]?.locked_at && !d.locked_at) return; shootingDays[d.date] = d; });
+      (days || []).forEach((d: ShootingDay) => { if (shootingDays[d.date]?.locked_at && !d.locked_at) return; shootingDays[d.date] = ktWithPendingChanges(d); });
       const mappedChildren = (children || []).map((c: any) => ({ ...c, role: c.child_role ?? undefined }));
       // Derive un booleen et evite d exposer le hash bcrypt aux composants enfants
       const projAny: any = { ...(proj || {}) };
@@ -602,33 +603,76 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
       sessions: {},
     };
   }
-  // Applique le nouvel etat d un jour : MAJ activeProject + cache local + push
-  // Supabase (ou mise en file si offline / erreur reseau)
+  // Envois a la suite, dans l'ordre des saisies
+  const saveChain = useRef<Promise<void>>(Promise.resolve());
+  const pendingSaves = useRef(0);
+
+  async function sendDayChanges(changes: DayChanges) {
+    const { p_project_id: pid, p_date: date } = changes;
+    if (!navigator.onLine) { ktEnqueue({ kind: "day_changes", data: changes }); return; }
+    if (ktHasPendingDay(pid, date)) await ktReplayQueue();
+    // Des saisies plus anciennes attendent encore : on se place derriere elles
+    if (ktHasPendingDay(pid, date)) { ktEnqueue({ kind: "day_changes", data: changes }); return; }
+    try {
+      const { data, error } = await supabase.rpc("apply_day_changes", changes);
+      if (error) throw error;
+      const row = data as ShootingDay;
+      if (row.locked_at) alert("Cette journée vient d'être bouclée : ta dernière saisie n'a pas été enregistrée.");
+      if (row.locked_at || pendingSaves.current === 1) replaceDay(row);
+    } catch {
+      ktEnqueue({ kind: "day_changes", data: changes });
+    }
+  }
+
+  // Applique une saisie : affichage immediat, puis envoi des seuls changements
+  // (ou mise en file si hors-ligne / erreur reseau)
   async function persistDay(updated: ShootingDay) {
-    if (activeProject?.shootingDays[updated.date]?.locked_at) {
+    const prev = activeProject?.shootingDays[updated.date];
+    if (prev?.locked_at) {
       alert("Cette journée est bouclée : annule le bouclage pour la modifier.");
       return;
     }
-    // 1) MAJ optimiste de l'etat React + cache localStorage
+    const changes = diffDay(prev, updated);
     setActiveProject(p => {
       if (!p) return p;
-      const next = { ...p, shootingDays: { ...p.shootingDays, [updated.date]: updated } };
+      const current = p.shootingDays[updated.date];
+      const next = { ...p, shootingDays: { ...p.shootingDays, [updated.date]: current ? applyDayChanges(current, changes) : updated } };
       ktCacheProject(next);
       return next;
     });
-    // 2) Tentative de push reseau
-    const data = { id: updated.id, project_id: updated.project_id, date: updated.date, child_ids: updated.child_ids, sessions: updated.sessions };
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
-      ktEnqueue({ kind: "day_upsert", data });
-      return;
-    }
-    try {
-      const { error } = await supabase.from("shooting_days").upsert(data, { onConflict: "id" });
-      if (error) throw error;
-    } catch {
-      ktEnqueue({ kind: "day_upsert", data });
-    }
+    pendingSaves.current++;
+    saveChain.current = saveChain.current
+      .then(() => sendDayChanges(changes))
+      .catch(() => {})
+      .finally(() => { pendingSaves.current--; });
+    await saveChain.current;
   }
+
+  // Modifications faites sur les autres appareils : en direct, et relues au
+  // retour sur l'application ou du reseau (puis chaque minute par securite)
+  const projectId = activeProject?.id;
+  useEffect(() => {
+    if (!projectId) return;
+    const receive = (row: ShootingDay) => { if (pendingSaves.current === 0) replaceDay(ktWithPendingChanges(row)); };
+    const reload = async () => {
+      if (!navigator.onLine || document.visibilityState !== "visible") return;
+      const { data } = await supabase.from("shooting_days").select("*").eq("project_id", projectId);
+      (data as ShootingDay[] | null)?.forEach(receive);
+    };
+    const channel = supabase.channel(`days-${projectId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "shooting_days", filter: `project_id=eq.${projectId}` },
+        payload => { const row = payload.new as ShootingDay; if (row?.date) receive(row); })
+      .subscribe(status => { if (status === "SUBSCRIBED") reload(); });
+    const timer = setInterval(reload, 60000);
+    document.addEventListener("visibilitychange", reload);
+    window.addEventListener("online", reload);
+    return () => {
+      supabase.removeChannel(channel);
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", reload);
+      window.removeEventListener("online", reload);
+    };
+  }, [projectId]);
 
   function replaceDay(row: ShootingDay) {
     setActiveProject(p => {
@@ -643,6 +687,7 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
   async function lockDay(dateStr: string): Promise<string | null> {
     const day = activeProject!.shootingDays[dateStr]; if (!day) return "Journée introuvable.";
     if (!navigator.onLine) return "Il faut une connexion internet pour boucler la journée.";
+    await saveChain.current;
     if (await ktReplayQueue() > 0) return "Des modifications ne sont pas encore synchronisées. Réessaie dans un instant.";
     const { data: fresh, error } = await supabase.from("shooting_days").select("*").eq("id", day.id).maybeSingle();
     if (error || !fresh) return "Impossible de vérifier la journée. Réessaie.";
@@ -1000,10 +1045,14 @@ function OfflineBanner() {
     // Rafraichit le compteur toutes les 5 sec au cas ou une mutation l aurait
     // change ailleurs dans l app
     const tick = setInterval(() => setPending(ktQueueCount()), 5000);
+    const retry = async () => { if (navigator.onLine && ktQueueCount() > 0) setPending(await ktReplayQueue()); };
+    retry();
+    const retryTimer = setInterval(retry, 30000);
     return () => {
       window.removeEventListener("online", on);
       window.removeEventListener("offline", off);
       clearInterval(tick);
+      clearInterval(retryTimer);
     };
   }, []);
 
