@@ -802,6 +802,11 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
       }
       if (s.status === "done") continue;
 
+      // Deja dans l'etat demande : on ne touche a rien. Sinon la pause en cours
+      // serait fermee puis rouverte, et coupee en morceaux trop courts.
+      const current = s.status === "paused" ? "pause" : s.status === "dejeuner" ? "dejeuner" : s.status === "school" ? "school" : "travail";
+      if (eff === current) continue;
+
       // Cas 2 : transition. On ferme l'eventuel evenement en cours
       const events = [...(s.events || [])];
       if (s.status === "paused")        events.push({ type: "pause_end",    time });
@@ -820,16 +825,6 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
       else if (eff === "dejeuner") { events.push({ type: "dejeuner_start", time }); newStatus = "dejeuner"; }
       else if (eff === "school")   { events.push({ type: "school_start",   time }); newStatus = "school"; }
 
-      // Si la cible est exactement l'etat actuel, on ne change rien (cas
-      // d'une selection mixte ou l'utilisateur clique "travail" alors qu'un
-      // enfant est deja en travail). On a quand meme push un event de fermeture
-      // si le status n'etait pas working — on l'annule en supprimant le dernier
-      // si target == status actuel.
-      // En pratique : si s.status === newStatus, on revert les events ajoutes.
-      if (s.status === newStatus && s.status === "working") {
-        sessions[childId] = s; // rien ne change
-        continue;
-      }
       sessions[childId] = { ...s, events, status: newStatus };
     }
     await persistDay({ ...day, sessions });
@@ -3262,6 +3257,10 @@ function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSessio
         dateStr={dateStr}
         schoolAvailable={schoolAvail}
         availableTargets={actionModal.mode === "start" ? ["travail", "pause", "dejeuner", "school"] : transitionTargets}
+        unchanged={actionModal.mode === "start" ? undefined : target => {
+          const status = target === "pause" ? "paused" : target === "dejeuner" ? "dejeuner" : target === "school" ? "school" : target === "travail" ? "working" : null;
+          return childrenInDay.filter(c => selected.has(c.id) && status && sessions[c.id]?.status === status).map(c => c.first_name);
+        }}
         onConfirm={(timeISO, target) => {
           onTransition([...selected], timeISO, target);
           setActionModal(null);
@@ -3288,7 +3287,7 @@ function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSessio
 
 type TransitionTarget = "travail" | "pause" | "dejeuner" | "school" | "end";
 
-function TimeActionModal({ mode, title, childCount, dateStr, availableTargets, schoolAvailable, onConfirm, onClose }: {
+function TimeActionModal({ mode, title, childCount, dateStr, availableTargets, schoolAvailable, unchanged, onConfirm, onClose }: {
   mode: "start" | "transition";
   title: string;
   childCount: number;
@@ -3297,6 +3296,8 @@ function TimeActionModal({ mode, title, childCount, dateStr, availableTargets, s
   availableTargets: TransitionTarget[];
   /** Au moins un enfant concerne a le flag school_tracking actif */
   schoolAvailable?: boolean;
+  /** Enfants deja dans l'etat choisi : ils ne seront pas modifies */
+  unchanged?: (target: TransitionTarget) => string[];
   onConfirm: (t: string, target: TransitionTarget) => void;
   onClose: () => void;
 }) {
@@ -3337,6 +3338,12 @@ function TimeActionModal({ mode, title, childCount, dateStr, availableTargets, s
             </div>
           </div>
         )}
+        {(() => {
+          const names = unchanged?.(target) || [];
+          if (names.length === 0) return null;
+          const state = target === "pause" ? "en pause" : target === "dejeuner" ? "en pause déjeuner" : target === "school" ? "en suivi scolaire" : "au travail";
+          return <div className="bg-amber-900/30 border border-amber-700 rounded-lg px-3 py-2 text-xs text-amber-300">⚠️ {names.join(", ")} : déjà {state}. Rien ne sera changé pour {names.length > 1 ? "ces enfants" : "cet enfant"}.</div>;
+        })()}
         <input type="time" value={timeStr} onChange={e => setTimeStr(e.target.value)} className="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-4 text-white text-3xl text-center focus:outline-none focus:border-blue-500" />
         <div className="text-xs text-slate-500 text-center">Modifiez si l&apos;événement a eu lieu avant</div>
         <div className="flex gap-3">
