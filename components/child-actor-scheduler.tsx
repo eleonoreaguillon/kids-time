@@ -10,7 +10,7 @@ import {
   type ShootingDay, type VacationPeriod,
 } from "@/lib/types";
 import {
-  computeRestBeforeMinutes, computeSessionStats, detectRole, formatMinutes, formatTime, getAge, getAgeBand,
+  afterMidnight, computeRestBeforeMinutes, computeSessionStats, detectRole, formatMinutes, formatTime, getAge, getAgeBand,
   guessColumn, isMinor, isSchoolTrackingActive, isVacation, isoToTimeStr, normalize, normalizeRules, nowISO,
   parseExcelDate, sortByRoleThenAlpha, splitFullName, timeStrToISO, todayStr,
 } from "@/lib/helpers";
@@ -778,10 +778,11 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
     const existing = activeProject!.shootingDays[dateStr];
     const day = existing ?? ensureLocalDay(dateStr);
     const sessions = { ...(day.sessions || {}) };
-    const time = timeISO || nowISO();
+    const enteredTime = timeISO || nowISO();
 
     for (const childId of childIds) {
       const s = sessions[childId];
+      const time = afterMidnight(enteredTime, s?.start_time);
       // Cible school : fallback travail si l'enfant n'a pas le flag
       let eff = target;
       if (eff === "school") {
@@ -914,7 +915,7 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
     await updateDaySessions(dateStr, sessions);
   }
   async function reopenSession(dateStr: string, childId: string) { const day = activeProject!.shootingDays[dateStr]; if (!day) return; const sessions = { ...(day.sessions || {}) }; sessions[childId] = { ...sessions[childId], status: "working", end_time: undefined }; await updateDaySessions(dateStr, sessions); }
-  async function editEventTime(dateStr: string, childId: string, eventIndex: number, newTimeISO: string) { const day = activeProject!.shootingDays[dateStr]; if (!day) return; const sessions = { ...(day.sessions || {}) }; const s = { ...sessions[childId] }; const events = [...(s.events || [])]; events[eventIndex] = { ...events[eventIndex], time: newTimeISO }; s.events = events; sessions[childId] = s; await updateDaySessions(dateStr, sessions); }
+  async function editEventTime(dateStr: string, childId: string, eventIndex: number, newTimeISO: string) { const day = activeProject!.shootingDays[dateStr]; if (!day) return; const sessions = { ...(day.sessions || {}) }; const s = { ...sessions[childId] }; const events = [...(s.events || [])]; events[eventIndex] = { ...events[eventIndex], time: afterMidnight(newTimeISO, s.start_time) }; s.events = events; sessions[childId] = s; await updateDaySessions(dateStr, sessions); }
   // Corrige le TYPE d'un evenement (ex : "pause" saisi par erreur au lieu de
   // "dejeuner"). Autorise meme si la session est terminee (status "done") : le
   // statut courant n'est recalcule que si la session est encore en cours.
@@ -962,7 +963,7 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
     await persistDay({ ...day, sessions });
   }
   async function editStartTime(dateStr: string, childId: string, newTimeISO: string) { const day = activeProject!.shootingDays[dateStr]; if (!day) return; const sessions = { ...(day.sessions || {}) }; sessions[childId] = { ...sessions[childId], start_time: newTimeISO }; await updateDaySessions(dateStr, sessions); }
-  async function editEndTime(dateStr: string, childId: string, newTimeISO: string) { const day = activeProject!.shootingDays[dateStr]; if (!day) return; const sessions = { ...(day.sessions || {}) }; sessions[childId] = { ...sessions[childId], end_time: newTimeISO }; await updateDaySessions(dateStr, sessions); }
+  async function editEndTime(dateStr: string, childId: string, newTimeISO: string) { const day = activeProject!.shootingDays[dateStr]; if (!day) return; const sessions = { ...(day.sessions || {}) }; sessions[childId] = { ...sessions[childId], end_time: afterMidnight(newTimeISO, sessions[childId]?.start_time) }; await updateDaySessions(dateStr, sessions); }
 
   const Fonts = () => <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@700;800&display=swap" rel="stylesheet" />;
   if (loading && view === "home") return <div className="min-h-screen bg-[#080d16] flex items-center justify-center"><Fonts /><div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" /></div>;
@@ -3423,6 +3424,7 @@ function ChildCard({ child, session, stats, maxWork, breakAfter, maxAmplitude, v
   const derogation = (child.derogations || []).find(d => d.date === dateStr);
   const limitTimeStr = derogation ? derogation.end_time : DEFAULT_NIGHT_LIMIT_BY_BAND[getAgeBand(child.dob)];
   const limitDate = new Date(`${dateStr}T${limitTimeStr}:00`);
+  if (limitTimeStr < "12:00") limitDate.setDate(limitDate.getDate() + 1); // limite apres minuit
   const pastTimeLimit = session?.start_time != null && session.status !== "done" && !stats?.missingEnd && new Date() >= limitDate;
 
   // Alerte repos insuffisant depuis la journee de tournage precedente de cet enfant
