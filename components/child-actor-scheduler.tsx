@@ -147,7 +147,7 @@ function AuthPage({ onAuth }: { onAuth: (s: any) => void }) {
         <h1 className="text-5xl font-extrabold tracking-tight" style={{ fontFamily: "Syne, sans-serif" }}><span className="text-white">KIDS</span><span className="text-blue-500">TIME</span></h1>
         <div className="mt-4 max-w-sm mx-auto text-slate-400 text-sm leading-relaxed border-t border-slate-800 pt-4">
           Outil dédié aux coachs et responsables enfants dans l&apos;audiovisuel.
-          <div className="mt-2 text-blue-400 font-semibold text-xs tracking-wider">Éléonore Aguillon · ACMA Fiction</div>
+          <div className="mt-2 text-blue-400 font-semibold text-xs tracking-wider">Éléonore Aguillon</div>
         </div>
       </div>
       <div className="relative z-10 w-full max-w-sm bg-slate-900/70 border border-slate-700 rounded-2xl p-6 backdrop-blur">
@@ -287,7 +287,7 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
       ]);
       if (pErr || !proj) throw pErr || new Error("no_project");
       const shootingDays: Record<string, ShootingDay> = {};
-      (days || []).forEach((d: ShootingDay) => { shootingDays[d.date] = d; });
+      (days || []).forEach((d: ShootingDay) => { if (shootingDays[d.date]?.locked_at && !d.locked_at) return; shootingDays[d.date] = d; });
       const mappedChildren = (children || []).map((c: any) => ({ ...c, role: c.child_role ?? undefined }));
       // Derive un booleen et evite d exposer le hash bcrypt aux composants enfants
       const projAny: any = { ...(proj || {}) };
@@ -386,7 +386,7 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
         sessions: {},
       };
       const ids = day.child_ids || [];
-      if (ids.includes(childId)) continue;
+      if (ids.includes(childId) || proj.shootingDays[date]?.locked_at) continue;
       const updated = { ...day, child_ids: [...ids, childId] };
       proj = { ...proj, shootingDays: { ...proj.shootingDays, [date]: updated } };
       await persistDay(updated);
@@ -396,7 +396,7 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
       for (const [date, day] of Object.entries(proj.shootingDays)) {
         if (selectedSet.has(date)) continue;
         const ids = day.child_ids || [];
-        if (!ids.includes(childId)) continue;
+        if (!ids.includes(childId) || day.locked_at) continue;
         const updated = { ...day, child_ids: ids.filter(i => i !== childId) };
         proj = { ...proj, shootingDays: { ...proj.shootingDays, [date]: updated } };
         await persistDay(updated);
@@ -605,6 +605,10 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
   // Applique le nouvel etat d un jour : MAJ activeProject + cache local + push
   // Supabase (ou mise en file si offline / erreur reseau)
   async function persistDay(updated: ShootingDay) {
+    if (activeProject?.shootingDays[updated.date]?.locked_at) {
+      alert("Cette journée est bouclée : annule le bouclage pour la modifier.");
+      return;
+    }
     // 1) MAJ optimiste de l'etat React + cache localStorage
     setActiveProject(p => {
       if (!p) return p;
@@ -624,6 +628,46 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
     } catch {
       ktEnqueue({ kind: "day_upsert", data });
     }
+  }
+
+  function replaceDay(row: ShootingDay) {
+    setActiveProject(p => {
+      if (!p) return p;
+      const next = { ...p, shootingDays: { ...p.shootingDays, [row.date]: row } };
+      ktCacheProject(next);
+      return next;
+    });
+  }
+  // Boucle (verrouille) une journee. Se fait sur la version du serveur, pour ne
+  // pas figer des donnees perimees. Retourne un message d'erreur, ou null.
+  async function lockDay(dateStr: string): Promise<string | null> {
+    const day = activeProject!.shootingDays[dateStr]; if (!day) return "Journée introuvable.";
+    if (!navigator.onLine) return "Il faut une connexion internet pour boucler la journée.";
+    if (await ktReplayQueue() > 0) return "Des modifications ne sont pas encore synchronisées. Réessaie dans un instant.";
+    const { data: fresh, error } = await supabase.from("shooting_days").select("*").eq("id", day.id).maybeSingle();
+    if (error || !fresh) return "Impossible de vérifier la journée. Réessaie.";
+    const open = ((fresh as ShootingDay).child_ids || []).filter(id => { const s = (fresh as ShootingDay).sessions?.[id]; return s?.start_time && !s.end_time; });
+    if (open.length > 0) {
+      replaceDay(fresh as ShootingDay);
+      const names = open.map(id => { const c = activeProject!.children.find(c => c.id === id); return c ? `${c.first_name} ${c.last_name}` : "?"; });
+      return `Heure de fin manquante pour : ${names.join(", ")}. Termine leur journée avant de boucler.`;
+    }
+    const { data: locked, error: lockError } = await supabase.from("shooting_days").update({ locked_at: nowISO() }).eq("id", day.id).select().single();
+    if (lockError || !locked) return "Le bouclage a échoué. Réessaie.";
+    replaceDay(locked as ShootingDay);
+    return null;
+  }
+  async function unlockDay(dateStr: string): Promise<string | null> {
+    const day = activeProject!.shootingDays[dateStr]; if (!day) return "Journée introuvable.";
+    const { data, error } = await supabase.from("shooting_days").update({ locked_at: null }).eq("id", day.id).select().single();
+    if (error || !data) return "Impossible d'annuler le bouclage. Vérifie ta connexion.";
+    replaceDay(data as ShootingDay);
+    return null;
+  }
+  async function archiveProject(id: string, archived: boolean) {
+    const { error } = await supabase.from("projects").update({ archived }).eq("id", id);
+    if (error) { alert("L'archivage a échoué. Vérifie ta connexion."); return; }
+    setProjectsAndCache(list => list.map(p => p.id === id ? { ...p, archived } : p));
   }
 
   async function getOrCreateDay(dateStr: string): Promise<ShootingDay> {
@@ -883,7 +927,7 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
   const Fonts = () => <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@700;800&display=swap" rel="stylesheet" />;
   if (loading && view === "home") return <div className="min-h-screen bg-[#080d16] flex items-center justify-center"><Fonts /><div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" /></div>;
 
-  if (view === "home") return <><Fonts /><OfflineBanner /><HomeView projects={projects} userEmail={session.user.email} onCreate={createProject} onOpen={openProject} onSignOut={onSignOut} /></>;
+  if (view === "home") return <><Fonts /><OfflineBanner /><HomeView projects={projects} userEmail={session.user.email} onCreate={createProject} onOpen={openProject} onArchive={archiveProject} onSignOut={onSignOut} /></>;
   if (view === "project" && activeProject) return <><Fonts /><OfflineBanner /><ProjectView project={activeProject}
     tab={projectTab} onTabChange={setProjectTab}
     onBack={() => { setView("home"); loadProjects(); }}
@@ -921,6 +965,8 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
     onEditStartTime={(cid, t) => editStartTime(activeDate, cid, t)}
     onEditEndTime={(cid, t) => editEndTime(activeDate, cid, t)}
     onExportPDF={() => exportDayToPDF(activeProject, activeDate)}
+    onLockDay={() => lockDay(activeDate)}
+    onUnlockDay={() => unlockDay(activeDate)}
     onPrintBlank={() => exportDayBlankSheet(activeProject, activeDate)}
     onChangeDate={(d: string) => setActiveDate(d)}
     onSwitchTab={(t) => { setProjectTab(t); setView("project"); }} /></>;
@@ -1176,10 +1222,32 @@ function ShareModal({ project, onClose, onGenerate, onSetPassword, onRevoke }: {
   );
 }
 
-function HomeView({ projects, userEmail, onCreate, onOpen, onSignOut }: { projects: Project[]; userEmail: string; onCreate: (n: string) => void; onOpen: (id: string) => void; onSignOut: () => void }) {
+function HomeView({ projects, userEmail, onCreate, onOpen, onArchive, onSignOut }: { projects: Project[]; userEmail: string; onCreate: (n: string) => void; onOpen: (id: string) => void; onArchive: (id: string, archived: boolean) => void; onSignOut: () => void }) {
   const [name, setName] = useState("");
   const [showRgpd, setShowRgpd] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
+  const [showArchives, setShowArchives] = useState(false);
+  const activeList = projects.filter(p => !p.archived);
+  const archivedList = projects.filter(p => p.archived);
+  const projectRow = (p: Project) => (
+    <div key={p.id} className="flex items-center gap-3 bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-4 active:bg-slate-800 transition-colors cursor-pointer" onClick={() => onOpen(p.id)}>
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2">
+          <div className="font-bold text-white truncate" style={{ fontFamily: "Syne, sans-serif" }}>{p.name}</div>
+          {p.is_owner === false && <span className="text-[9px] px-1.5 py-0.5 rounded-full border border-blue-700 bg-blue-900/40 text-blue-300 font-semibold">Collab</span>}
+        </div>
+        <div className="text-xs text-slate-500">{new Date(p.created_at).toLocaleDateString("fr-FR")}</div>
+      </div>
+      {p.is_owner !== false && (
+        <button
+          onClick={e => { e.stopPropagation(); if (p.archived || confirm(`Archiver « ${p.name} » ? Tu pourras le désarchiver à tout moment.`)) onArchive(p.id, !p.archived); }}
+          className="text-[10px] text-slate-400 border border-slate-700 px-2 py-1.5 rounded-lg whitespace-nowrap hover:text-white">
+          {p.archived ? "↩ Désarchiver" : "🗄 Archiver"}
+        </button>
+      )}
+      <span className="text-slate-600 text-sm">→</span>
+    </div>
+  );
   return (
     <div className="min-h-screen bg-[#080d16] text-white" style={{ fontFamily: "'DM Mono', monospace" }}>
       <div className="fixed inset-0 opacity-[0.025]" style={{ backgroundImage: "linear-gradient(#fff 1px,transparent 1px),linear-gradient(90deg,#fff 1px,transparent 1px)", backgroundSize: "40px 40px" }} />
@@ -1206,18 +1274,14 @@ function HomeView({ projects, userEmail, onCreate, onOpen, onSignOut }: { projec
         {projects.length === 0 ? <div className="text-center text-slate-600 py-16 text-sm">Aucun projet — créez votre première production</div> :
           <div className="space-y-3">
             <div className="text-[10px] text-slate-500 uppercase tracking-wider mb-2">Mes productions</div>
-            {projects.map(p => (
-              <div key={p.id} className="flex items-center gap-3 bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-4 active:bg-slate-800 transition-colors cursor-pointer" onClick={() => onOpen(p.id)}>
-                <div className="flex-1">
-                  <div className="flex items-center gap-2">
-                    <div className="font-bold text-white" style={{ fontFamily: "Syne, sans-serif" }}>{p.name}</div>
-                    {p.is_owner === false && <span className="text-[9px] px-1.5 py-0.5 rounded-full border border-blue-700 bg-blue-900/40 text-blue-300 font-semibold">Collab</span>}
-                  </div>
-                  <div className="text-xs text-slate-500">{new Date(p.created_at).toLocaleDateString("fr-FR")}</div>
-                </div>
-                <span className="text-slate-600 text-sm">→</span>
-              </div>
-            ))}
+            {activeList.length === 0 && <div className="text-center text-slate-600 py-6 text-sm">Toutes tes productions sont archivées</div>}
+            {activeList.map(projectRow)}
+            {archivedList.length > 0 && (
+              <button onClick={() => setShowArchives(v => !v)} className="w-full text-xs text-slate-400 border border-slate-700 px-3 py-2 rounded-lg">
+                🗄 Archives ({archivedList.length}) {showArchives ? "▲" : "▼"}
+              </button>
+            )}
+            {showArchives && archivedList.map(projectRow)}
           </div>
         }
 
@@ -1228,7 +1292,7 @@ function HomeView({ projects, userEmail, onCreate, onOpen, onSignOut }: { projec
             <span className="text-slate-700">·</span>
             <button onClick={() => setShowRgpd(true)} className="hover:text-red-400 transition-colors">Supprimer toutes mes données</button>
           </div>
-          <div className="text-slate-700">KidsTime · ACMA Fiction · Éléonore Aguillon</div>
+          <div className="text-slate-700">KidsTime · Éléonore Aguillon</div>
         </div>
       </div>
 
@@ -1672,13 +1736,19 @@ function CalendarTab({ project, onOpenDay, onExportRange }: { project: Project; 
           const validChildIds = (dayData?.child_ids || []).filter(id => project.children.find(c => c.id === id));
           const count = validChildIds.length, isShoot = count > 0, isToday = s === todayStr();
           const inRange = rangeMode && !!rangeStart && (rangeEnd ? (s >= rangeStart && s <= rangeEnd) : s === rangeStart);
+          const locked = !!dayData?.locked_at;
+          const unfinished = !locked && s < todayStr() && validChildIds.some(id => dayData?.sessions?.[id]?.start_time && !dayData.sessions[id].end_time);
           return (
-            <button key={i} onClick={() => handleDayClick(s)} className={`rounded-xl py-2.5 text-sm transition-all ${inRange ? "bg-blue-600 border border-blue-400 text-white" : isShoot ? "bg-blue-900/50 border border-blue-600 text-blue-200" : "bg-slate-900/40 border border-slate-800 text-slate-400"} ${isToday ? "ring-2 ring-blue-400" : ""}`}>
+            <button key={i} onClick={() => handleDayClick(s)} className={`rounded-xl py-2.5 text-sm transition-all ${inRange ? "bg-blue-600 border border-blue-400 text-white" : locked ? "bg-emerald-900/70 border border-emerald-500 text-emerald-200" : unfinished ? "bg-orange-900/50 border border-orange-500 text-orange-200" : isShoot ? "bg-blue-900/50 border border-blue-600 text-blue-200" : "bg-slate-900/40 border border-slate-800 text-slate-400"} ${isToday ? "ring-2 ring-blue-400" : ""}`}>
               <div className="font-bold text-sm">{d}</div>
-              {isShoot && <div className={`text-[9px] ${inRange ? "text-blue-100" : "text-blue-400"}`}>{count}👦</div>}
+              {isShoot && <div className={`text-[9px] ${inRange ? "text-blue-100" : locked ? "text-emerald-300" : unfinished ? "text-orange-300" : "text-blue-400"}`}>{locked ? "🔒" : unfinished ? "⚠" : ""}{count}👦</div>}
             </button>
           );
         })}
+      </div>
+      <div className="flex gap-3 justify-center mt-3 text-[10px] text-slate-400">
+        <span>🔒 <span className="text-emerald-400">Bouclée</span></span>
+        <span>⚠ <span className="text-orange-400">Fin manquante</span></span>
       </div>
     </div>
   );
@@ -2251,6 +2321,12 @@ function GroupsTab({ project, onAdd, onRemove, onUpdateGroup }: { project: Proje
 
 function SettingsTab({ rules, onUpdateRules, project, onRename, onDelete, isOwner }: { rules: Rules; onUpdateRules: (fn: (r: Rules) => Rules) => void; project: Project; onRename: (name: string) => Promise<void>; onDelete: () => void; isOwner: boolean }) {
   const projectName = project.name;
+  const [theme, setTheme] = useState<"night" | "day">(() => (typeof document !== "undefined" && document.documentElement.dataset.theme === "day" ? "day" : "night"));
+  function chooseTheme(t: "night" | "day") {
+    setTheme(t);
+    document.documentElement.dataset.theme = t;
+    try { localStorage.setItem("kt_theme", t); } catch {}
+  }
   const [confirmName, setConfirmName] = useState("");
   const [nameDraft, setNameDraft] = useState(projectName);
   const [renameMsg, setRenameMsg] = useState<"" | "saving" | "saved" | "error">("");
@@ -2291,6 +2367,15 @@ function SettingsTab({ rules, onUpdateRules, project, onRename, onDelete, isOwne
         </div>
         {renameMsg === "saved" && <div className="text-xs text-emerald-400 mt-2">✓ Nom mis à jour</div>}
         {renameMsg === "error" && <div className="text-xs text-red-400 mt-2">Erreur lors de la mise à jour</div>}
+      </div>
+
+      <div className="bg-slate-900/50 border border-slate-700 rounded-2xl p-4">
+        <h2 className="font-bold text-sm text-white mb-3" style={{ fontFamily: "Syne, sans-serif" }}>Affichage</h2>
+        <div className="grid grid-cols-2 gap-2">
+          {([["night", "🌙 Mode nuit"], ["day", "☀️ Mode jour"]] as const).map(([t, label]) => (
+            <button key={t} onClick={() => chooseTheme(t)} className={`py-2.5 rounded-xl text-sm font-semibold border ${theme === t ? "bg-blue-600 border-blue-500 text-white" : "bg-slate-800 border-slate-600 text-slate-400"}`}>{label}</button>
+          ))}
+        </div>
       </div>
 
       <h2 className="font-bold text-base mb-1" style={{ fontFamily: "Syne, sans-serif" }}>Paramètres DRIEETS</h2>
@@ -2835,7 +2920,7 @@ function ManageChildrenList({ project, childIds, onToggleChild, onPendingUncheck
   );
 }
 
-function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSession, onCancelSession, onApplyEvent, onResumeAs, onResumeOneAs, onTransition, onTransitionOne, onCancelLastEvent, onEndSessions, onReopenSession, onToggleChild, onAddGroup, onRemoveGroup, onEditEventTime, onEditEventType, onDeleteEvent, onEditStartTime, onEditEndTime, onExportPDF, onPrintBlank, onChangeDate, onSwitchTab }: {
+function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSession, onCancelSession, onApplyEvent, onResumeAs, onResumeOneAs, onTransition, onTransitionOne, onCancelLastEvent, onEndSessions, onReopenSession, onToggleChild, onAddGroup, onRemoveGroup, onEditEventTime, onEditEventType, onDeleteEvent, onEditStartTime, onEditEndTime, onExportPDF, onPrintBlank, onChangeDate, onSwitchTab, onLockDay, onUnlockDay }: {
   project: Project; dateStr: string; onBack: () => void;
   onStartSessions: (cids: string[], t?: string, kind?: "travail" | "dejeuner" | "school") => void;
   onStartSession: (cid: string, t?: string, kind?: "travail" | "dejeuner" | "school") => void;
@@ -2854,6 +2939,8 @@ function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSessio
   onExportPDF: () => void;
   onPrintBlank: () => void;
   onChangeDate: (dateStr: string) => void;
+  onLockDay: () => Promise<string | null>;
+  onUnlockDay: () => Promise<string | null>;
   onSwitchTab: (t: "calendar" | "children" | "groups" | "settings") => void;
 }) {
   const [, setTick] = useState(0);
@@ -2864,6 +2951,17 @@ function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSessio
   const [roleTab, setRoleTab] = useState<ChildRole | "all">("all");
   const [expandedId, setExpandedId] = useState<string | null>(null); // Fix #1: collapsed cards
   const [pendingUncheck, setPendingUncheck] = useState<Child | null>(null);
+  const [lockModal, setLockModal] = useState<null | "lock" | "unlock1" | "unlock2">(null);
+  const [lockError, setLockError] = useState("");
+  const [lockBusy, setLockBusy] = useState(false);
+  const [unlockWord, setUnlockWord] = useState("");
+  function closeLockModal() { setLockModal(null); setLockError(""); setUnlockWord(""); }
+  async function runLockAction(action: () => Promise<string | null>) {
+    setLockBusy(true); setLockError("");
+    const err = await action();
+    setLockBusy(false);
+    if (err) setLockError(err); else closeLockModal();
+  }
 
   useEffect(() => { const t = setInterval(() => setTick(n => n + 1), 15000); return () => clearInterval(t); }, []);
   // Quand on change de jour via les fleches, on remet a zero la selection, la
@@ -2876,7 +2974,8 @@ function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSessio
     setActionModal(null);
   }, [dateStr]);
 
-  const day = project.shootingDays[dateStr] || { child_ids: [], sessions: {} };
+  const day: Partial<ShootingDay> = project.shootingDays[dateStr] || { child_ids: [], sessions: {} };
+  const locked = !!day.locked_at;
   const childIds = day.child_ids || [];
   const sessions = day.sessions || {};
   const rules = project.rules;
@@ -2956,7 +3055,7 @@ function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSessio
         </div>
 
         {/* Fix #7: action bar with count badge always showing */}
-        {childIds.length > 0 && (
+        {childIds.length > 0 && !locked && (
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
             <div className="flex gap-1 flex-shrink-0">
               <button onClick={() => setSelected(new Set(childIds))} className="text-[10px] text-blue-400 border border-slate-700 px-2 py-1.5 rounded-lg whitespace-nowrap">Tous</button>
@@ -2976,8 +3075,15 @@ function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSessio
       </div>
 
       <div className="px-4 py-3">
+        {locked && (
+          <div className="mb-3 bg-emerald-900/40 border border-emerald-600 rounded-xl px-3 py-3 flex items-center gap-3">
+            <div className="flex-1 text-xs text-emerald-200">🔒 <b>Journée bouclée</b> le {new Date(day.locked_at!).toLocaleDateString("fr-FR")} à {formatTime(day.locked_at!)}. Elle n&apos;est plus modifiable.</div>
+            <button onClick={() => setLockModal("unlock1")} className="text-[10px] text-slate-400 border border-slate-600 px-2 py-1.5 rounded-lg whitespace-nowrap">Annuler le bouclage</button>
+          </div>
+        )}
+
         {/* Manage children */}
-        <div className="mb-3">
+        <div className={`mb-3 ${locked ? "hidden" : ""}`}>
           <button onClick={() => setAdding(v => !v)} className="text-xs text-blue-400 border border-blue-800/60 px-3 py-2 rounded-lg w-full">
             {addingChildren ? "✕ Fermer" : "+ Gérer les enfants de la journée"}
           </button>
@@ -3039,6 +3145,7 @@ function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSessio
               const restBeforeMin = computeRestBeforeMinutes(project, id, dateStr, session?.start_time);
               return <ChildCard key={id} child={child} session={session} stats={stats} maxWork={maxWork} breakAfter={breakAfter} maxAmplitude={rules.maxAmplitudeMinutes} vacation={vacation}
                 restBeforeMin={restBeforeMin} minRest={MIN_DAILY_REST_BY_BAND[band]}
+                locked={locked}
                 isSelected={selected.has(id)} onSelect={() => toggleSelect(id)}
                 isExpanded={isExpanded} onToggleExpand={() => setExpandedId(isExpanded ? null : id)}
                 onStart={(t, kind) => onStartSession(id, t, kind)} onCancelSession={() => onCancelSession(id)}
@@ -3051,7 +3158,31 @@ function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSessio
                 dateStr={dateStr} />;
             })}</div>
         }
+
+        {!locked && childIds.length > 0 && dateStr <= todayStr() && (
+          <button onClick={() => setLockModal("lock")} className="mt-4 w-full bg-emerald-700 hover:bg-emerald-600 text-white py-3 rounded-xl font-bold text-sm">🔒 Boucler la journée</button>
+        )}
       </div>
+
+      {lockModal && (
+        <Modal title={lockModal === "lock" ? "Boucler la journée ?" : lockModal === "unlock1" ? "Annuler le bouclage ?" : "Confirmation"} onClose={closeLockModal}>
+          <div className="space-y-4">
+            <div className="text-sm text-slate-300">
+              {lockModal === "lock" && "La journée sera enregistrée et ne pourra plus être modifiée."}
+              {lockModal === "unlock1" && "La journée redeviendra modifiable par toutes les personnes qui ont accès au projet."}
+              {lockModal === "unlock2" && <>Pour confirmer, écris <b className="text-white">MODIFIER</b> ci-dessous.</>}
+            </div>
+            {lockModal === "unlock2" && <input value={unlockWord} onChange={e => setUnlockWord(e.target.value)} autoCapitalize="characters" className="w-full bg-slate-800 border border-slate-600 rounded-xl px-3 py-2.5 text-white text-sm" />}
+            {lockError && <div className="text-xs text-red-300 bg-red-900/30 border border-red-700 rounded-lg px-3 py-2">{lockError}</div>}
+            <div className="flex gap-2">
+              <Btn variant="ghost" className="flex-1" onClick={closeLockModal}>Annuler</Btn>
+              {lockModal === "lock" && <button disabled={lockBusy} onClick={() => runLockAction(onLockDay)} className="flex-1 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white py-3 rounded-xl font-bold text-sm">{lockBusy ? "…" : "Boucler"}</button>}
+              {lockModal === "unlock1" && <button onClick={() => setLockModal("unlock2")} className="flex-1 bg-red-700 hover:bg-red-600 text-white py-3 rounded-xl font-bold text-sm">Continuer</button>}
+              {lockModal === "unlock2" && <button disabled={lockBusy || unlockWord.trim().toUpperCase() !== "MODIFIER"} onClick={() => runLockAction(onUnlockDay)} className="flex-1 bg-red-700 hover:bg-red-600 disabled:opacity-40 text-white py-3 rounded-xl font-bold text-sm">{lockBusy ? "…" : "Déverrouiller"}</button>}
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {pendingUncheck && (
         <Modal title="Retirer l'enfant ?" onClose={() => setPendingUncheck(null)}>
@@ -3198,7 +3329,8 @@ function SingleStartButton({ onStart, dateStr, schoolAvailable }: { onStart: (t?
 }
 
 // Fix #1: compact ChildCard with expand/collapse
-function ChildCard({ child, session, stats, maxWork, breakAfter, maxAmplitude, vacation, restBeforeMin, minRest, isSelected, onSelect, isExpanded, onToggleExpand, onStart, onCancelSession, onCancelLastEvent, onReopenSession, onEditEventTime, onEditEventType, onDeleteEvent, onEditStartTime, onEditEndTime, onApplyEvent, onResumeAs, onTransitionOne, onEndSession, dateStr }: {
+function ChildCard({ child, session, stats, maxWork, breakAfter, maxAmplitude, vacation, restBeforeMin, minRest, isSelected, onSelect, isExpanded, onToggleExpand, onStart, onCancelSession, onCancelLastEvent, onReopenSession, onEditEventTime, onEditEventType, onDeleteEvent, onEditStartTime, onEditEndTime, onApplyEvent, onResumeAs, onTransitionOne, onEndSession, dateStr, locked }: {
+  locked: boolean;
   child: Child; session: Session | undefined; stats: SessionStats | null;
   maxWork: number; breakAfter: number; maxAmplitude: number; vacation: boolean;
   /** Repos (minutes) depuis la fin de la derniere journee de cet enfant ; null si pas de jour precedent connu. */
@@ -3232,7 +3364,7 @@ function ChildCard({ child, session, stats, maxWork, breakAfter, maxAmplitude, v
   const derogation = (child.derogations || []).find(d => d.date === dateStr);
   const limitTimeStr = derogation ? derogation.end_time : DEFAULT_NIGHT_LIMIT_BY_BAND[getAgeBand(child.dob)];
   const limitDate = new Date(`${dateStr}T${limitTimeStr}:00`);
-  const pastTimeLimit = session?.start_time != null && session.status !== "done" && new Date() >= limitDate;
+  const pastTimeLimit = session?.start_time != null && session.status !== "done" && !stats?.missingEnd && new Date() >= limitDate;
 
   // Alerte repos insuffisant depuis la journee de tournage precedente de cet enfant
   const restCrit = restBeforeMin != null && restBeforeMin < minRest;
@@ -3271,6 +3403,7 @@ function ChildCard({ child, session, stats, maxWork, breakAfter, maxAmplitude, v
             {breakDue && !workCrit && <span className="text-[10px] text-amber-400">⚠️ Pause</span>}
             {pastTimeLimit && <span className="text-[10px] text-orange-400">🕗 {limitTimeStr} dépassé</span>}
             {restCrit && <span className="text-[10px] text-red-400">🚫 Repos</span>}
+            {stats?.missingEnd && <span className="text-[10px] text-orange-400">⚠ Fin manquante</span>}
           </div>
         </div>
         {/* Mini progress bars */}
@@ -3286,7 +3419,7 @@ function ChildCard({ child, session, stats, maxWork, breakAfter, maxAmplitude, v
       {/* Expanded details */}
       {isExpanded && (
         <div className="px-3 pb-3 border-t border-slate-700/50 pt-3 space-y-3">
-          {!session?.start_time && <SingleStartButton onStart={onStart} dateStr={dateStr} schoolAvailable={isSchoolTrackingActive(child, dateStr)} />}
+          {!locked && !session?.start_time && <SingleStartButton onStart={onStart} dateStr={dateStr} schoolAvailable={isSchoolTrackingActive(child, dateStr)} />}
           {session?.status === "done" && <div className="text-center text-emerald-400 text-sm font-semibold">✓ Journée terminée</div>}
 
           {stats && (
@@ -3307,29 +3440,30 @@ function ChildCard({ child, session, stats, maxWork, breakAfter, maxAmplitude, v
               {ampWarn && !ampCrit && <div className="bg-orange-900/30 border border-orange-600 rounded-lg px-3 py-2 text-xs text-orange-300">⚠️ Amplitude maximale atteinte</div>}
               {ampCrit && <div className="bg-red-900/30 border border-red-700 rounded-lg px-3 py-2 text-xs text-red-300">🚫 Amplitude maximale dépassée</div>}
               {pastTimeLimit && <div className="bg-orange-900/30 border border-orange-600 rounded-lg px-3 py-2 text-xs text-orange-300">🕗 Limite horaire {limitTimeStr} dépassée{derogation ? " (dérogation)" : ""}</div>}
+              {stats.missingEnd && <div className="bg-orange-900/30 border border-orange-600 rounded-lg px-3 py-2 text-xs text-orange-300">⚠ Heure de fin jamais enregistrée : les compteurs sont arrêtés à la dernière action. Ajoute la fin avec « Suivant ».</div>}
               {restCrit && <div className="bg-red-900/30 border border-red-700 rounded-lg px-3 py-2 text-xs text-red-300">🚫 Repos insuffisant depuis la journée précédente — {formatMinutes(restBeforeMin!)} au lieu de {formatMinutes(minRest)} minimum</div>}
 
               {/* Bouton d'action individuel unifie */}
-              {session?.status !== "done" && session?.start_time && (
+              {!locked && session?.status !== "done" && session?.start_time && (
                 <button onClick={() => setIndivModal({ mode: "transition" })} className="w-full text-sm bg-blue-700 hover:bg-blue-600 text-white px-3 py-2.5 rounded-lg font-semibold">▸ Suivant</button>
               )}
 
               <div className="bg-slate-800/40 border border-slate-700/50 rounded-lg p-3">
-                <div className="text-[9px] text-slate-500 uppercase tracking-wider mb-2">Chronologie — touchez l&apos;heure pour modifier</div>
+                <div className="text-[9px] text-slate-500 uppercase tracking-wider mb-2">Chronologie{locked ? "" : " — touchez l'heure pour modifier"}</div>
                 <div className="space-y-2">
-                  <TimelineRow label="▶ Début" iso={session?.start_time} isEditing={editingIdx === "start"} editTime={editTime} onEdit={() => startEdit("start", session?.start_time)} onTimeChange={setEditTime} onConfirm={confirmEdit} onCancel={() => setEditingIdx(null)} />
-                  {events.map((ev, i) => <TimelineRow key={i}
+                  <TimelineRow readOnly={locked} label="▶ Début" iso={session?.start_time} isEditing={editingIdx === "start"} editTime={editTime} onEdit={() => startEdit("start", session?.start_time)} onTimeChange={setEditTime} onConfirm={confirmEdit} onCancel={() => setEditingIdx(null)} />
+                  {events.map((ev, i) => <TimelineRow key={i} readOnly={locked}
                     label={ev.type === "pause_start" ? "⏸ Pause" : ev.type === "pause_end" ? "▶ Reprise" : ev.type === "dejeuner_start" ? "🍽 Déjeuner" : ev.type === "dejeuner_end" ? "▶ Reprise déj." : ev.type === "school_start" ? "📚 Suivi scolaire" : "▶ Reprise (sco.)"}
                     iso={ev.time} isEditing={editingIdx === i} editTime={editTime} onEdit={() => startEdit(i, ev.time)} onTimeChange={setEditTime} onConfirm={confirmEdit} onCancel={() => setEditingIdx(null)}
                     onDelete={session?.status !== "done" ? () => { setEditingIdx(null); setDeleteEventIdx(i); } : undefined}
                     onEditType={() => { setEditingIdx(null); setEditTypeIdx(i); }} />)}
-                  {session?.end_time && <TimelineRow label="⏹ Fin" iso={session.end_time} isEditing={editingIdx === "end"} editTime={editTime} onEdit={() => startEdit("end", session.end_time)} onTimeChange={setEditTime} onConfirm={confirmEdit} onCancel={() => setEditingIdx(null)} />}
+                  {session?.end_time && <TimelineRow readOnly={locked} label="⏹ Fin" iso={session.end_time} isEditing={editingIdx === "end"} editTime={editTime} onEdit={() => startEdit("end", session.end_time)} onTimeChange={setEditTime} onConfirm={confirmEdit} onCancel={() => setEditingIdx(null)} />}
                 </div>
               </div>
             </>
           )}
 
-          <div className="flex gap-2 flex-wrap">
+          <div className={`flex gap-2 flex-wrap ${locked ? "hidden" : ""}`}>
             {session?.status !== "done" && events.length > 0 && <button onClick={onCancelLastEvent} className="text-xs text-amber-400 border border-amber-800/60 px-3 py-2 rounded-lg">↩ Annuler</button>}
             {session?.start_time && session?.status !== "done" && <button onClick={onCancelSession} className="text-xs text-red-400 border border-red-800/60 px-3 py-2 rounded-lg">🗑 Réinitialiser</button>}
             {session?.status === "done" && <button onClick={onReopenSession} className="text-xs text-blue-400 border border-blue-800/60 px-3 py-2 rounded-lg">↩ Rouvrir</button>}
@@ -3426,15 +3560,17 @@ function ChildCard({ child, session, stats, maxWork, breakAfter, maxAmplitude, v
   );
 }
 
-function TimelineRow({ label, iso, isEditing, editTime, onEdit, onTimeChange, onConfirm, onCancel, onDelete, onEditType }: { label: string; iso: string | undefined; isEditing: boolean; editTime: string; onEdit: () => void; onTimeChange: (t: string) => void; onConfirm: () => void; onCancel: () => void; onDelete?: () => void; onEditType?: () => void }) {
+function TimelineRow({ label, iso, isEditing, editTime, onEdit, onTimeChange, onConfirm, onCancel, onDelete, onEditType, readOnly }: { readOnly?: boolean; label: string; iso: string | undefined; isEditing: boolean; editTime: string; onEdit: () => void; onTimeChange: (t: string) => void; onConfirm: () => void; onCancel: () => void; onDelete?: () => void; onEditType?: () => void }) {
   return (
     <div className="flex items-center gap-2 text-xs">
-      {onEditType ? (
+      {onEditType && !readOnly ? (
         <button onClick={onEditType} className="text-slate-400 w-20 flex-shrink-0 text-[10px] text-left hover:text-blue-300" title="Corriger le type de cette action (possible même journée terminée)">{label} ✎</button>
       ) : (
         <span className="text-slate-400 w-20 flex-shrink-0 text-[10px]">{label}</span>
       )}
-      {isEditing ? (
+      {readOnly ? (
+        <span className="text-blue-300">{formatTime(iso)}</span>
+      ) : isEditing ? (
         <><input type="time" value={editTime} onChange={e => onTimeChange(e.target.value)} className="bg-slate-700 border border-blue-500 rounded px-2 py-1 text-white text-xs flex-1" />
           <button onClick={onConfirm} className="text-emerald-400 w-7 h-7 flex items-center justify-center" title="Confirmer">✓</button>
           {onDelete && <button onClick={onDelete} className="text-red-400 w-7 h-7 flex items-center justify-center" title="Supprimer cette action">🗑</button>}
