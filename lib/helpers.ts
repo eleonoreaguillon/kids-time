@@ -152,8 +152,12 @@ export function sortByRoleThenAlpha(cs: Child[]): Child[] {
 // Calcul des stats DRIEETS d'une session (travail, amplitude, pauses…)
 export function computeSessionStats(session: Session | undefined, rules: Rules): SessionStats | null {
   if (!session?.start_time) return null;
-  const now = session.end_time ? new Date(session.end_time) : new Date();
   const start = new Date(session.start_time);
+  // Sans heure de fin plus de 20h apres le debut : la fin a ete oubliee. On
+  // arrete les compteurs au dernier evenement au lieu de compter jusqu'a maintenant.
+  const missingEnd = !session.end_time && Date.now() - start.getTime() > 20 * 3600 * 1000;
+  const lastEventTime = session.events?.length ? session.events[session.events.length - 1].time : session.start_time;
+  const now = session.end_time ? new Date(session.end_time) : missingEnd ? new Date(lastEventTime) : new Date();
   const amplitudeMin = Math.floor((now.getTime() - start.getTime()) / 60000);
   const events = session.events || [];
   let workMin = 0, breakMin = 0, validBreakMin = 0, dejeunerMin = 0, schoolMin = 0, lastRef = start;
@@ -195,7 +199,7 @@ export function computeSessionStats(session: Session | undefined, rules: Rules):
     const last = [...events].reverse().find(e => e.type === "pause_end" || e.type === "dejeuner_end" || e.type === "school_end");
     timeSinceBreak = Math.floor((now.getTime() - new Date(last ? last.time : session.start_time).getTime()) / 60000);
   }
-  return { amplitudeMin, workMin, breakMin, validBreakMin, dejeunerMin, schoolMin, timeSinceBreak, start, now, breakSlots };
+  return { amplitudeMin, workMin, breakMin, validBreakMin, dejeunerMin, schoolMin, timeSinceBreak: missingEnd ? null : timeSinceBreak, missingEnd, start, now, breakSlots };
 }
 
 // Date de la derniere journee de tournage enregistree pour cet enfant AVANT

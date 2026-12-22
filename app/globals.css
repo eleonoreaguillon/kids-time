@@ -10,3 +10,92 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* ── Mode jour (fond bleu ciel) : on inverse les teintes du theme nuit ── */
+html[data-theme="day"] {
+  color-scheme: light;
+  --background: #dcefff;
+  --foreground: #0b1f33;
+  --color-slate-100: #0b1f33;
+  --color-slate-200: #102a43;
+  --color-slate-300: #243b53;
+  --color-slate-400: #3f5a75;
+  --color-slate-500: #5b7690;
+  --color-slate-600: #8aa9c6;
+  --color-slate-700: #b5d0e8;
+  --color-slate-800: #e8f3fc;
+  --color-slate-900: #ffffff;
+  --color-slate-950: #f5faff;
+  --color-blue-200: #1e40af;
+  --color-blue-300: #1d4ed8;
+  --color-blue-400: #1d4ed8;
+  --color-blue-800: #93c5fd;
+  --color-blue-900: #dbeafe;
+  --color-blue-950: #dbeafe;
+  --color-emerald-200: #065f46;
+  --color-emerald-300: #047857;
+  --color-emerald-400: #047857;
+  --color-emerald-800: #6ee7b7;
+  --color-emerald-900: #d1fae5;
+  --color-emerald-950: #d1fae5;
+  --color-amber-200: #92400e;
+  --color-amber-300: #b45309;
+  --color-amber-400: #b45309;
+  --color-amber-800: #fcd34d;
+  --color-amber-900: #fef3c7;
+  --color-amber-950: #fef3c7;
+  --color-orange-200: #9a3412;
+  --color-orange-300: #c2410c;
+  --color-orange-400: #c2410c;
+  --color-orange-800: #fdba74;
+  --color-orange-900: #ffedd5;
+  --color-orange-950: #ffedd5;
+  --color-red-200: #991b1b;
+  --color-red-300: #b91c1c;
+  --color-red-400: #b91c1c;
+  --color-red-800: #fca5a5;
+  --color-red-900: #fee2e2;
+  --color-red-950: #fee2e2;
+  --color-indigo-200: #3730a3;
+  --color-indigo-300: #4338ca;
+  --color-indigo-400: #4338ca;
+  --color-indigo-800: #a5b4fc;
+  --color-indigo-900: #e0e7ff;
+  --color-indigo-950: #e0e7ff;
+  --color-purple-200: #6b21a8;
+  --color-purple-300: #7e22ce;
+  --color-purple-400: #7e22ce;
+  --color-purple-800: #d8b4fe;
+  --color-purple-900: #f3e8ff;
+  --color-purple-950: #f3e8ff;
+  --color-cyan-200: #155e75;
+  --color-cyan-300: #0e7490;
+  --color-cyan-400: #0e7490;
+  --color-cyan-800: #67e8f9;
+  --color-cyan-900: #cffafe;
+  --color-cyan-950: #cffafe;
+  --color-pink-200: #9d174d;
+  --color-pink-300: #be185d;
+  --color-pink-400: #be185d;
+  --color-pink-800: #f9a8d4;
+  --color-pink-900: #fce7f3;
+  --color-pink-950: #fce7f3;
+  --color-green-200: #166534;
+  --color-green-300: #15803d;
+  --color-green-400: #15803d;
+  --color-green-800: #86efac;
+  --color-green-900: #dcfce7;
+  --color-green-950: #dcfce7;
+  --color-yellow-200: #854d0e;
+  --color-yellow-300: #a16207;
+  --color-yellow-400: #a16207;
+  --color-yellow-800: #fde047;
+  --color-yellow-900: #fef9c3;
+  --color-yellow-950: #fef9c3;
+}
+html[data-theme="day"] .bg-\[\#080d16\] { background-color: #dcefff; }
+html[data-theme="day"] .bg-\[\#0c1420\], html[data-theme="day"] .bg-\[\#0f1a2e\], html[data-theme="day"] .bg-\[\#0c1a2e\] { background-color: #ffffff; }
+html[data-theme="day"] .text-white, html[data-theme="day"] .hover\:text-white:hover { color: #0b1f33; }
+/* Texte blanc conserve sur les boutons de couleur pleine */
+html[data-theme="day"] :is(.bg-blue-500, .bg-blue-600, .bg-blue-700, .bg-emerald-600, .bg-emerald-700, .bg-red-600, .bg-red-700, .bg-indigo-700).text-white,
+html[data-theme="day"] :is(.bg-blue-600, .bg-blue-700, .bg-emerald-700, .bg-red-700, .bg-indigo-700) .text-white { color: #ffffff; }

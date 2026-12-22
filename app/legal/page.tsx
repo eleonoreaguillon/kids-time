@@ -25,7 +25,7 @@ export default function LegalPage() {
 
           <div className="space-y-3 text-sm leading-relaxed">
             <p><b>Éditeur du service</b><br />
-              Éléonore Aguillon — ACMA Fiction<br />
+              Éléonore Aguillon<br />
               Contact : <a href="mailto:eleonore.aguillon@gmail.com" className="text-blue-400 hover:text-blue-300">eleonore.aguillon@gmail.com</a>
             </p>
 
@@ -49,7 +49,7 @@ export default function LegalPage() {
 
           <div className="space-y-4 text-sm leading-relaxed">
             <p><b>Responsable du traitement</b><br />
-              Éléonore Aguillon — ACMA Fiction. Contact : <a href="mailto:eleonore.aguillon@gmail.com" className="text-blue-400 hover:text-blue-300">eleonore.aguillon@gmail.com</a>
+              Éléonore Aguillon. Contact : <a href="mailto:eleonore.aguillon@gmail.com" className="text-blue-400 hover:text-blue-300">eleonore.aguillon@gmail.com</a>
             </p>
 
             <p><b>Finalités du traitement</b><br />

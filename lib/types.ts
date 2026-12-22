@@ -62,6 +62,8 @@ export interface ShootingDay {
   date: string;
   child_ids: string[];
   sessions: Record<string, Session>;
+  /** Date du bouclage ; une journee bouclee n'est plus modifiable. */
+  locked_at?: string | null;
 }
 
 export interface Project {
@@ -74,6 +76,7 @@ export interface Project {
   groups: Group[];
   shootingDays: Record<string, ShootingDay>;
   share_token?: string | null;
+  archived?: boolean;
   /** Indique seulement si un mot de passe est defini, jamais sa valeur. */
   share_password_set?: boolean;
   /** true si l utilisateur courant est le proprietaire du projet (par
@@ -89,6 +92,8 @@ export interface SessionStats {
   dejeunerMin: number;
   schoolMin: number;
   timeSinceBreak: number | null;
+  /** Session jamais terminee : les compteurs s'arretent au dernier evenement. */
+  missingEnd: boolean;
   start: Date;
   now: Date;
   breakSlots: { start: string; end: string; durationMin: number; valid: boolean; kind: "pause" | "dejeuner" | "school" }[];
@@ -146,5 +151,9 @@ export const ROLE_COLORS: Record<ChildRole, string> = {
   silhouette: "bg-cyan-900/40 text-cyan-300 border-cyan-700",
   figurant:   "bg-orange-900/40 text-orange-300 border-orange-700",
   doublure:   "bg-pink-900/40 text-pink-300 border-pink-700",
+};
+// Couleurs des statuts dans les PDF (memes teintes que dans l'application)
+export const ROLE_PRINT_COLORS: Record<ChildRole, string> = {
+  role: "#7e22ce", silhouette: "#0e7490", figurant: "#c2410c", doublure: "#be185d",
 };
 export const ALL_ROLES: ChildRole[] = ["role", "silhouette", "figurant", "doublure"];

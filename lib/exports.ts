@@ -9,6 +9,7 @@ import {
   ALL_ROLES,
   MIN_DAILY_REST_BY_BAND,
   ROLE_LABELS,
+  ROLE_PRINT_COLORS,
   type Child,
   type ChildRole,
   type Period,
@@ -58,7 +59,7 @@ export function buildExportRows(project: Project, dateStr: string) {
       "Date de naissance": child.dob, "Tranche d'âge": band,
       "Période": vacation ? "Vacances" : "Scolaire",
       "Heure de convocation": session?.start_time ? formatTime(session.start_time) : "--",
-      "Heure de fin": session?.end_time ? formatTime(session.end_time) : "--",
+      "Heure de fin": session?.end_time ? formatTime(session.end_time) : stats?.missingEnd ? "MANQUANTE" : "--",
       "Durée totale de travail": stats ? formatMinutes(stats.workMin) : "--",
       "Temps de travail autorisé": formatMinutes(maxWork),
       "Dépassement travail": workOver > 0 ? formatMinutes(workOver) : "0",
@@ -96,8 +97,8 @@ export function exportDayToPDF(project: Project, dateStr: string) {
     const dStr = stats?.breakSlots.filter((b: any) => b.kind === "dejeuner").map((b: any) => `${formatTime(b.start)}-${formatTime(b.end)} (${formatMinutes(b.durationMin)})`).join("<br>") || "--";
     const sStr = stats?.breakSlots.filter((b: any) => b.kind === "school").map((b: any) => `${formatTime(b.start)}-${formatTime(b.end)} (${formatMinutes(b.durationMin)})`).join("<br>") || "--";
     const showSchool = isSchoolTrackingActive(child, dateStr) || (stats && stats.schoolMin > 0);
-    return `<table><tr><th colspan="4">${child.first_name} ${child.last_name}${child.role ? ` — ${ROLE_LABELS[child.role as ChildRole]}` : ""} — ${getAge(child.dob)} ans (${band} ans) — ${vacation ? "Vacances" : "Scolaire"}</th></tr>
-      <tr><td><b>Convocation</b><br>${session?.start_time ? formatTime(session.start_time) : "--"}</td><td><b>Fin</b><br>${session?.end_time ? formatTime(session.end_time) : "--"}</td><td><b>Amplitude</b><br>${stats ? formatMinutes(stats.amplitudeMin) : "--"}</td>${showAmpOver ? `<td><b>Max amplitude</b><br>${formatMinutes(maxAmp)}</td>` : `<td></td>`}</tr>
+    return `<table><tr><th colspan="4"${child.role ? ` style="background:${ROLE_PRINT_COLORS[child.role as ChildRole]}"` : ""}>${child.first_name} ${child.last_name}${child.role ? ` — ${ROLE_LABELS[child.role as ChildRole]}` : ""} — ${getAge(child.dob)} ans (${band} ans) — ${vacation ? "Vacances" : "Scolaire"}</th></tr>
+      <tr><td><b>Convocation</b><br>${session?.start_time ? formatTime(session.start_time) : "--"}</td><td><b>Fin</b><br>${session?.end_time ? formatTime(session.end_time) : stats?.missingEnd ? `<span class="over">⚠ manquante</span>` : "--"}</td><td><b>Amplitude</b><br>${stats ? formatMinutes(stats.amplitudeMin) : "--"}</td>${showAmpOver ? `<td><b>Max amplitude</b><br>${formatMinutes(maxAmp)}</td>` : `<td></td>`}</tr>
       <tr><td><b>Travail total</b><br>${stats ? formatMinutes(stats.workMin) : "--"}</td>${stats && stats.workMin > 0 ? `<td><b>Max travail</b><br>${formatMinutes(maxWork)}</td><td><b>Dépass. travail</b><br><span class="${workOver > 0 ? "over" : "ok"}">${workOver > 0 ? formatMinutes(workOver) : "OK"}</span></td>` : `<td></td><td></td>`}${showAmpOver ? `<td><b>Dépass. amplitude</b><br><span class="${ampOver > 0 ? "over" : "ok"}">${ampOver > 0 ? formatMinutes(ampOver) : "OK"}</span></td>` : `<td></td>`}</tr>
       <tr><td><b>🍽 Déjeuner</b><br>${stats ? formatMinutes(stats.dejeunerMin) : "--"}</td><td><b>Plages déjeuner</b><br>${dStr}</td><td><b>Pauses valides</b><br>${stats ? formatMinutes(stats.validBreakMin) : "--"}</td><td><b>Plages de pauses</b><br>${bStr}</td></tr>
       ${showSchool ? `<tr><td><b>Suivi scolaire</b><br>${stats ? formatMinutes(stats.schoolMin) : "--"}</td><td colspan="3"><b>Plages suivi scolaire</b><br>${sStr}</td></tr>` : ""}
@@ -106,6 +107,7 @@ export function exportDayToPDF(project: Project, dateStr: string) {
   const allRows = buildExportRows(project, dateStr);
   let html = `<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <style>
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
     body{font-family:Arial,sans-serif;font-size:11px;color:#111;padding:16px}
     .back-btn{display:inline-block;margin-bottom:16px;padding:8px 16px;background:#1e3a5f;color:white;border:none;border-radius:8px;font-size:13px;cursor:pointer;text-decoration:none}
     h1{font-size:16px;margin-bottom:4px}h2{font-size:12px;color:#444;margin-bottom:12px;font-weight:normal}
@@ -119,9 +121,9 @@ export function exportDayToPDF(project: Project, dateStr: string) {
   </style></head><body>
   <button class="back-btn" onclick="window.close()">← Retour</button>
   <h1>KidsTime — Récapitulatif par enfant</h1><h2>${dateLabel} · ${project.name}</h2>`;
-  for (const role of ALL_ROLES) { const rr = allRows.filter(r => r._child?.role === role); if (rr.length > 0) { html += `<h3>${ROLE_LABELS[role]} (${rr.length})</h3>`; html += rr.map(childTable).join(""); } }
+  for (const role of ALL_ROLES) { const rr = allRows.filter(r => r._child?.role === role); if (rr.length > 0) { html += `<h3 style="color:${ROLE_PRINT_COLORS[role]};border-color:${ROLE_PRINT_COLORS[role]}">${ROLE_LABELS[role]} (${rr.length})</h3>`; html += rr.map(childTable).join(""); } }
   const nr = allRows.filter(r => !r._child?.role); if (nr.length > 0) { html += `<h3>Statut non défini (${nr.length})</h3>`; html += nr.map(childTable).join(""); }
-  html += `<div class="footer">Généré par KidsTime · Éléonore Aguillon · ACMA Fiction · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
+  html += `<div class="footer">Généré par KidsTime · Éléonore Aguillon · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
   const w = window.open("", "_blank"); if (w) { w.document.write(html); w.document.close(); setTimeout(() => w.print(), 500); }
 }
 
@@ -141,8 +143,8 @@ export function exportDayBlankSheet(project: Project, dateStr: string) {
     const maxWork = project.rules.maxWorkMinutes[band][period];
     const maxAmp = project.rules.maxAmplitudeMinutes;
     return `<tr>
-      <td class="num">${i + 1}</td>
-      <td class="name"><b>${child.last_name.toUpperCase()}</b> ${child.first_name}<br><span class="meta">${getAge(child.dob)} ans · ${AGE_BAND_LABELS[band]} · ${child.role ? ROLE_LABELS[child.role] : "—"} · ${vacation ? "Vacances" : "Scolaire"}</span></td>
+      <td class="num"${child.role ? ` style="background:${ROLE_PRINT_COLORS[child.role]};color:#fff"` : ""}>${i + 1}</td>
+      <td class="name"><b>${child.last_name.toUpperCase()}</b> ${child.first_name}<br><span class="meta">${getAge(child.dob)} ans · ${AGE_BAND_LABELS[band]} · ${child.role ? `<b style="color:${ROLE_PRINT_COLORS[child.role]}">${ROLE_LABELS[child.role]}</b>` : "—"} · ${vacation ? "Vacances" : "Scolaire"}</span></td>
       <td class="t cap">Max travail<br><b>${formatMinutes(maxWork)}</b><br>Max ampl.<br><b>${formatMinutes(maxAmp)}</b></td>
       <td class="t"></td>
       <td class="t"></td>
@@ -155,6 +157,7 @@ export function exportDayBlankSheet(project: Project, dateStr: string) {
 
   const html = `<html><head><meta charset="utf-8"><title>Fiche papier — ${dateLabel}</title>
   <style>
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
     @page { size: A4 portrait; margin: 10mm 10mm 12mm 10mm; }
     body { font-family: Arial, Helvetica, sans-serif; font-size: 10px; color: #000; margin: 0; }
     .back-btn { display: inline-block; margin: 8px; padding: 8px 16px; background: #1e3a5f; color: white; border: none; border-radius: 8px; font-size: 13px; cursor: pointer; }
@@ -265,7 +268,7 @@ export function exportChildAllDays(project: Project, child: Child, dateRanges?: 
       <td>${dateLabel}</td>
       <td>${vacation ? "🌴 Vac." : "🏫 Scol."}</td>
       <td>${session?.start_time ? formatTime(session.start_time) : "--"}</td>
-      <td>${session?.end_time ? formatTime(session.end_time) : "--"}</td>
+      <td>${session?.end_time ? formatTime(session.end_time) : stats?.missingEnd ? `<span style="color:#dc2626">⚠ manquante</span>` : "--"}</td>
       <td><span style="color:${!showAmpOver ? "inherit" : ampOver > 0 ? "#dc2626" : stats && stats.amplitudeMin === maxAmp ? "#ea580c" : "#16a34a"}">${stats ? formatMinutes(stats.amplitudeMin) : "--"}${showAmpOver ? ` / ${formatMinutes(maxAmp)}` : ""}</span></td>
       <td><span style="color:${workOver > 0 ? "#dc2626" : "#16a34a"}">${stats ? formatMinutes(stats.workMin) : "--"}${stats && stats.workMin > 0 ? ` / ${formatMinutes(maxWork)}` : ""}</span></td>
       <td>${stats ? formatMinutes(stats.dejeunerMin) : "--"}</td>
@@ -277,7 +280,8 @@ export function exportChildAllDays(project: Project, child: Child, dateRanges?: 
   };
 
   let html = `<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <style>body{font-family:Arial,sans-serif;font-size:10px;padding:16px}
+  <style>
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,sans-serif;font-size:10px;padding:16px}
   .back-btn{display:inline-block;margin-bottom:16px;padding:8px 16px;background:#1e3a5f;color:white;border:none;border-radius:8px;font-size:13px;cursor:pointer}
   h1{font-size:16px}h2{font-size:12px;color:#444;font-weight:normal;margin-bottom:12px}
   table{width:100%;border-collapse:collapse;margin-top:8px}
@@ -288,13 +292,13 @@ export function exportChildAllDays(project: Project, child: Child, dateRanges?: 
   @media print{.back-btn{display:none}}</style></head><body>
   <button class="back-btn" onclick="window.close()">← Retour</button>
   <h1>KidsTime — Récap journées de ${child.first_name} ${child.last_name}</h1>
-  <h2>${child.role ? ROLE_LABELS[child.role] + " · " : ""}${getAge(child.dob)} ans · Tranche ${AGE_BAND_LABELS[getAgeBand(child.dob)]} · ${project.name}</h2>
+  <h2>${child.role ? `<span style="background:${ROLE_PRINT_COLORS[child.role]};color:#fff;padding:2px 8px;border-radius:8px;font-weight:bold">${ROLE_LABELS[child.role]}</span> · ` : ""}${getAge(child.dob)} ans · Tranche ${AGE_BAND_LABELS[getAgeBand(child.dob)]} · ${project.name}</h2>
   <table><thead><tr>
     <th>Date</th><th>Période</th><th>Début</th><th>Fin</th><th>Amplitude</th><th>Travail / Max</th><th>🍽 Déjeuner</th>${schoolColRelevant ? "<th>Suivi sco.</th>" : ""}<th>Pauses valides</th><th>Plages déjeuner / pauses${schoolColRelevant ? " / sco." : ""}</th><th>Repos avant</th>
   </tr></thead><tbody>`;
   for (const [dateStr, day] of days) { html += childTable(dateStr, day); }
   html += `</tbody></table>
-  <div class="footer">Généré par KidsTime · Éléonore Aguillon · ACMA Fiction · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
+  <div class="footer">Généré par KidsTime · Éléonore Aguillon · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
   const w = window.open("", "_blank"); if (w) { w.document.write(html); w.document.close(); setTimeout(() => w.print(), 500); }
 }
 
@@ -338,6 +342,7 @@ export function exportProjectGlobalPDF(project: Project, selectedIds?: string[],
 
   let html = `<html><head><meta charset="utf-8">
   <style>
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
     body{font-family:Arial,sans-serif;font-size:8px;padding:12px;color:#111}
     .back-btn{display:inline-block;margin-bottom:12px;padding:8px 16px;background:#1e3a5f;color:white;border:none;border-radius:8px;font-size:13px;cursor:pointer}
     h1{font-size:14px;margin-bottom:2px}h2{font-size:10px;color:#444;font-weight:normal;margin-bottom:10px}
@@ -402,7 +407,7 @@ export function exportProjectGlobalPDF(project: Project, selectedIds?: string[],
     html += `<div class="child-block"><table>
       <thead>
         <tr>
-          <td ${TDL} style="text-align:left;padding:3px 6px;border:1px solid #ccc;font-size:8px;background:#1e3a5f;color:white;font-weight:bold;white-space:nowrap">
+          <td style="text-align:left;padding:3px 6px;border:1px solid #ccc;font-size:8px;background:${child.role ? ROLE_PRINT_COLORS[child.role] : "#1e3a5f"};color:white;font-weight:bold;white-space:nowrap">
             ${child.first_name} ${child.last_name}${child.role ? ` — ${ROLE_LABELS[child.role]}` : ""}&nbsp;(${childDates.length} jour${childDates.length > 1 ? "s" : ""})
           </td>
           <th ${TH("#374151")}>TOTAL</th>${headerMonths}
@@ -432,7 +437,7 @@ export function exportProjectGlobalPDF(project: Project, selectedIds?: string[],
           <td ${TDT()}></td>
           ${cells(d => `<b>${fmtHHMM(d.stats?.workMin ?? 0)}</b>`)}
         </tr>
-        <tr><td ${TDL}>Heure de fin de journée</td><td ${TDT()}></td>${cells(d => d.session?.end_time ? formatTime(d.session.end_time) : "")}</tr>
+        <tr><td ${TDL}>Heure de fin de journée</td><td ${TDT()}></td>${cells(d => d.session?.end_time ? formatTime(d.session.end_time) : d.stats?.missingEnd ? `<span class="over">⚠ manq.</span>` : "")}</tr>
         <tr><td ${TDL}>Temps de travail autorisé</td><td ${TDT()}></td>${cells(d => (d.stats?.workMin ?? 0) > 0 ? fmtHHMM(d.maxWork) : "")}</tr>
         <tr>
           <td ${TDL} style="text-align:left;padding:3px 6px;border:1px solid #ccc;font-size:8px;background:#fff5f5;color:#dc2626;white-space:nowrap">Dépassement temps de travail</td>
@@ -454,6 +459,6 @@ export function exportProjectGlobalPDF(project: Project, selectedIds?: string[],
     </table></div>`;
   }
 
-  html += `<div class="footer">Généré par KidsTime · Éléonore Aguillon · ACMA Fiction · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
+  html += `<div class="footer">Généré par KidsTime · Éléonore Aguillon · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
   const w = window.open("", "_blank"); if (w) { w.document.write(html); w.document.close(); setTimeout(() => w.print(), 500); }
 }
