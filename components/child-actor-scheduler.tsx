@@ -12,7 +12,7 @@ import {
 import {
   afterMidnight, computeRestBeforeMinutes, computeSessionStats, detectRole, formatMinutes, formatTime, getAge, getAgeBand,
   guessColumn, isMinor, isSchoolTrackingActive, isVacation, isoToTimeStr, normalize, normalizeRules, nowISO,
-  parseExcelDate, sortByRoleThenAlpha, splitFullName, timeStrToISO, todayStr,
+  parseExcelDate, sortByRoleThenAlpha, splitFullName, timeStrToISO, todayStr, travelLabel,
 } from "@/lib/helpers";
 import {
   buildExportRows, exportChildAllDays, exportDayBlankSheet, exportDayToPDF, exportProjectGlobalPDF,
@@ -27,7 +27,7 @@ import { applyDayChanges, diffDay, type DayChanges } from "@/lib/daySync";
 export {
   AGE_BAND_LABELS, ALL_ROLES, ROLE_COLORS, ROLE_LABELS,
   computeRestBeforeMinutes, computeSessionStats, formatMinutes, formatTime, getAge, getAgeBand, isMinor,
-  isSchoolTrackingActive, isVacation, normalizeRules, sortByRoleThenAlpha,
+  isSchoolTrackingActive, isVacation, normalizeRules, sortByRoleThenAlpha, travelLabel,
   buildExportRows, exportChildAllDays, exportDayToPDF, exportProjectGlobalPDF,
 };
 export type { AgeBand, Child, ChildRole, Derogation, Group, Period, Project, Rules,
@@ -715,6 +715,10 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
     setProjectsAndCache(list => list.map(p => p.id === id ? { ...p, archived } : p));
   }
 
+  async function setTravel(dateStr: string, childId: string, field: "travel_go_min" | "travel_back_min", minutes: number) {
+    const day = ensureLocalDay(dateStr);
+    await updateDaySessions(dateStr, { ...day.sessions, [childId]: { ...day.sessions?.[childId], [field]: minutes } });
+  }
   async function getOrCreateDay(dateStr: string): Promise<ShootingDay> {
     return ensureLocalDay(dateStr);
   }
@@ -756,11 +760,11 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
         if (!child || !isSchoolTrackingActive(child, dateStr)) effectiveKind = "travail";
       }
       if (effectiveKind === "dejeuner") {
-        sessions[childId] = { start_time: time, events: [{ type: "dejeuner_start", time }], status: "dejeuner" };
+        sessions[childId] = { ...sessions[childId], start_time: time, events: [{ type: "dejeuner_start", time }], status: "dejeuner" };
       } else if (effectiveKind === "school") {
-        sessions[childId] = { start_time: time, events: [{ type: "school_start", time }], status: "school" };
+        sessions[childId] = { ...sessions[childId], start_time: time, events: [{ type: "school_start", time }], status: "school" };
       } else {
-        sessions[childId] = { start_time: time, events: [], status: "working" };
+        sessions[childId] = { ...sessions[childId], start_time: time, events: [], status: "working" };
       }
       changed = true;
     }
@@ -798,7 +802,7 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
         if (eff === "pause")    { events.push({ type: "pause_start",    time }); status = "paused"; }
         else if (eff === "dejeuner") { events.push({ type: "dejeuner_start", time }); status = "dejeuner"; }
         else if (eff === "school")   { events.push({ type: "school_start",   time }); status = "school"; }
-        sessions[childId] = { start_time: time, events, status };
+        sessions[childId] = { ...s, start_time: time, events, status };
         continue;
       }
       if (s.status === "done") continue;
@@ -1008,6 +1012,7 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
     onExportPDF={() => exportDayToPDF(activeProject, activeDate)}
     onLockDay={() => lockDay(activeDate)}
     onUnlockDay={() => unlockDay(activeDate)}
+    onSetTravel={(cid, field, min) => setTravel(activeDate, cid, field, min)}
     onPrintBlank={() => exportDayBlankSheet(activeProject, activeDate)}
     onChangeDate={(d: string) => setActiveDate(d)}
     onSwitchTab={(t) => { setProjectTab(t); setView("project"); }} /></>;
@@ -2423,6 +2428,14 @@ function SettingsTab({ rules, onUpdateRules, project, onRename, onDelete, isOwne
         </div>
       </div>
 
+      <div className="bg-slate-900/50 border border-slate-700 rounded-2xl p-4">
+        <h2 className="font-bold text-sm text-white mb-3" style={{ fontFamily: "Syne, sans-serif" }}>Temps de trajet</h2>
+        <button onClick={() => onUpdateRules(r => ({ ...r, trackTravel: !r.trackTravel }))} className={`w-full py-2.5 rounded-xl text-sm font-semibold border ${rules.trackTravel ? "bg-blue-600 border-blue-500 text-white" : "bg-slate-800 border-slate-600 text-slate-400"}`}>
+          {rules.trackTravel ? "✓ Suivi des trajets activé" : "Suivi des trajets désactivé"}
+        </button>
+        <div className="text-[10px] text-slate-500 mt-2">Trajets domicile – tournage, notés par enfant et par journée. Indicatif : ils ne sont pas comptés dans l&apos;amplitude de présence.</div>
+      </div>
+
       <h2 className="font-bold text-base mb-1" style={{ fontFamily: "Syne, sans-serif" }}>Paramètres DRIEETS</h2>
       <div className="space-y-2">
         {([["Amplitude max", "maxAmplitudeMinutes", 60, 720, 30], ["Pause minimum", "minBreakMinutes", 5, 60, 1]] as const).map(([label, key, min, max, step]) => (
@@ -2965,7 +2978,7 @@ function ManageChildrenList({ project, childIds, onToggleChild, onPendingUncheck
   );
 }
 
-function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSession, onCancelSession, onApplyEvent, onResumeAs, onResumeOneAs, onTransition, onTransitionOne, onCancelLastEvent, onEndSessions, onReopenSession, onToggleChild, onAddGroup, onRemoveGroup, onEditEventTime, onEditEventType, onDeleteEvent, onEditStartTime, onEditEndTime, onExportPDF, onPrintBlank, onChangeDate, onSwitchTab, onLockDay, onUnlockDay }: {
+function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSession, onCancelSession, onApplyEvent, onResumeAs, onResumeOneAs, onTransition, onTransitionOne, onCancelLastEvent, onEndSessions, onReopenSession, onToggleChild, onAddGroup, onRemoveGroup, onEditEventTime, onEditEventType, onDeleteEvent, onEditStartTime, onEditEndTime, onExportPDF, onPrintBlank, onChangeDate, onSwitchTab, onLockDay, onUnlockDay, onSetTravel }: {
   project: Project; dateStr: string; onBack: () => void;
   onStartSessions: (cids: string[], t?: string, kind?: "travail" | "dejeuner" | "school") => void;
   onStartSession: (cid: string, t?: string, kind?: "travail" | "dejeuner" | "school") => void;
@@ -2986,6 +2999,7 @@ function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSessio
   onChangeDate: (dateStr: string) => void;
   onLockDay: () => Promise<string | null>;
   onUnlockDay: () => Promise<string | null>;
+  onSetTravel: (cid: string, field: "travel_go_min" | "travel_back_min", minutes: number) => void;
   onSwitchTab: (t: "calendar" | "children" | "groups" | "settings") => void;
 }) {
   const [, setTick] = useState(0);
@@ -3191,6 +3205,7 @@ function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSessio
               return <ChildCard key={id} child={child} session={session} stats={stats} maxWork={maxWork} breakAfter={breakAfter} maxAmplitude={rules.maxAmplitudeMinutes} vacation={vacation}
                 restBeforeMin={restBeforeMin} minRest={MIN_DAILY_REST_BY_BAND[band]}
                 locked={locked}
+                onSetTravel={rules.trackTravel ? (field, min) => onSetTravel(id, field, min) : undefined}
                 isSelected={selected.has(id)} onSelect={() => toggleSelect(id)}
                 isExpanded={isExpanded} onToggleExpand={() => setExpandedId(isExpanded ? null : id)}
                 onStart={(t, kind) => onStartSession(id, t, kind)} onCancelSession={() => onCancelSession(id)}
@@ -3386,7 +3401,9 @@ function SingleStartButton({ onStart, dateStr, schoolAvailable }: { onStart: (t?
 }
 
 // Fix #1: compact ChildCard with expand/collapse
-function ChildCard({ child, session, stats, maxWork, breakAfter, maxAmplitude, vacation, restBeforeMin, minRest, isSelected, onSelect, isExpanded, onToggleExpand, onStart, onCancelSession, onCancelLastEvent, onReopenSession, onEditEventTime, onEditEventType, onDeleteEvent, onEditStartTime, onEditEndTime, onApplyEvent, onResumeAs, onTransitionOne, onEndSession, dateStr, locked }: {
+function ChildCard({ child, session, stats, maxWork, breakAfter, maxAmplitude, vacation, restBeforeMin, minRest, isSelected, onSelect, isExpanded, onToggleExpand, onStart, onCancelSession, onCancelLastEvent, onReopenSession, onEditEventTime, onEditEventType, onDeleteEvent, onEditStartTime, onEditEndTime, onApplyEvent, onResumeAs, onTransitionOne, onEndSession, dateStr, locked, onSetTravel }: {
+  /** Absent si le projet ne suit pas les trajets */
+  onSetTravel?: (field: "travel_go_min" | "travel_back_min", minutes: number) => void;
   locked: boolean;
   child: Child; session: Session | undefined; stats: SessionStats | null;
   maxWork: number; breakAfter: number; maxAmplitude: number; vacation: boolean;
@@ -3522,6 +3539,23 @@ function ChildCard({ child, session, stats, maxWork, breakAfter, maxAmplitude, v
                 </div>
               </div>
             </>
+          )}
+
+          {onSetTravel && (
+            <div className="bg-slate-800/40 border border-slate-700/50 rounded-lg p-3">
+              <div className="text-[9px] text-slate-500 uppercase tracking-wider mb-2">🚗 Trajets domicile – tournage (hors amplitude)</div>
+              <div className="grid grid-cols-2 gap-3">
+                {([["travel_go_min", "Aller"], ["travel_back_min", "Retour"]] as const).map(([field, label]) => (
+                  <label key={field} className="flex items-center gap-2 text-[10px] text-slate-400">
+                    {label}
+                    <input key={session?.[field] ?? 0} type="number" inputMode="numeric" min={0} max={600} disabled={locked} defaultValue={session?.[field] || ""} placeholder="0" aria-label={`Trajet ${label.toLowerCase()} en minutes`}
+                      onBlur={e => { const v = Math.min(600, Math.max(0, Math.round(Number(e.target.value) || 0))); if (v !== (session?.[field] || 0)) onSetTravel(field, v); }}
+                      className="w-full min-w-0 bg-slate-800 border border-slate-600 rounded px-2 py-1.5 text-white text-sm text-center disabled:opacity-60" />
+                    min
+                  </label>
+                ))}
+              </div>
+            </div>
           )}
 
           <div className={`flex gap-2 flex-wrap ${locked ? "hidden" : ""}`}>

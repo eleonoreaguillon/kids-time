@@ -28,6 +28,7 @@ import {
   isSchoolTrackingActive,
   isVacation,
   sortByRoleThenAlpha,
+  travelLabel,
 } from "./helpers";
 
 export function buildExportRows(project: Project, dateStr: string) {
@@ -78,6 +79,7 @@ export function buildExportRows(project: Project, dateStr: string) {
       "Repos depuis la veille": restBeforeMin != null ? formatMinutes(restBeforeMin) : "--",
       "Repos insuffisant": restShort ? "OUI" : "NON",
       _child: child, _session: session, _stats: stats, _maxWork: maxWork, _maxAmp: maxAmp, _vacation: vacation, _band: band, _date: dateStr, _showAmpOver: showAmpOver,
+      ...(project.rules.trackTravel ? { "Trajets (hors amplitude)": travelLabel(session) } : {}),
       _restBeforeMin: restBeforeMin, _minRest: minRest, _restShort: restShort,
     });
   }
@@ -102,6 +104,7 @@ export function exportDayToPDF(project: Project, dateStr: string) {
       <tr><td><b>Travail total</b><br>${stats ? formatMinutes(stats.workMin) : "--"}</td>${stats && stats.workMin > 0 ? `<td><b>Max travail</b><br>${formatMinutes(maxWork)}</td><td><b>Dépass. travail</b><br><span class="${workOver > 0 ? "over" : "ok"}">${workOver > 0 ? formatMinutes(workOver) : "OK"}</span></td>` : `<td></td><td></td>`}${showAmpOver ? `<td><b>Dépass. amplitude</b><br><span class="${ampOver > 0 ? "over" : "ok"}">${ampOver > 0 ? formatMinutes(ampOver) : "OK"}</span></td>` : `<td></td>`}</tr>
       <tr><td><b>🍽 Déjeuner</b><br>${stats ? formatMinutes(stats.dejeunerMin) : "--"}</td><td><b>Plages déjeuner</b><br>${dStr}</td><td><b>Pauses valides</b><br>${stats ? formatMinutes(stats.validBreakMin) : "--"}</td><td><b>Plages de pauses</b><br>${bStr}</td></tr>
       ${showSchool ? `<tr><td><b>Suivi scolaire</b><br>${stats ? formatMinutes(stats.schoolMin) : "--"}</td><td colspan="3"><b>Plages suivi scolaire</b><br>${sStr}</td></tr>` : ""}
+      ${project.rules.trackTravel ? `<tr><td colspan="4"><b>🚗 Trajets domicile – tournage (hors amplitude)</b><br>${travelLabel(session)}</td></tr>` : ""}
       ${restShort ? `<tr><td colspan="4" class="over">🚫 Repos insuffisant depuis la journée précédente : ${formatMinutes(restBeforeMin)} au lieu de ${formatMinutes(minRest)} minimum</td></tr>` : ""}</table>`;
   };
   const allRows = buildExportRows(project, dateStr);
@@ -276,6 +279,7 @@ export function exportChildAllDays(project: Project, child: Child, dateRanges?: 
       <td>${stats ? formatMinutes(stats.validBreakMin) : "--"}</td>
       <td style="font-size:8px">${dStr ? dStr + " | " : ""}${bStr}${schoolColRelevant && stats && stats.schoolMin > 0 ? " | " + sStr : ""}</td>
       <td><span style="color:${restBeforeMin == null ? "inherit" : restShort ? "#dc2626" : "#16a34a"}">${restBeforeMin != null ? (restShort ? `🚫 ${formatMinutes(restBeforeMin)}` : formatMinutes(restBeforeMin)) : "--"}</span></td>
+      ${project.rules.trackTravel ? `<td>${travelLabel(session)}</td>` : ""}
     </tr>`;
   };
 
@@ -294,7 +298,7 @@ export function exportChildAllDays(project: Project, child: Child, dateRanges?: 
   <h1>KidsTime — Récap journées de ${child.first_name} ${child.last_name}</h1>
   <h2>${child.role ? `<span style="background:${ROLE_PRINT_COLORS[child.role]};color:#fff;padding:2px 8px;border-radius:8px;font-weight:bold">${ROLE_LABELS[child.role]}</span> · ` : ""}${getAge(child.dob)} ans · Tranche ${AGE_BAND_LABELS[getAgeBand(child.dob)]} · ${project.name}</h2>
   <table><thead><tr>
-    <th>Date</th><th>Période</th><th>Début</th><th>Fin</th><th>Amplitude</th><th>Travail / Max</th><th>🍽 Déjeuner</th>${schoolColRelevant ? "<th>Suivi sco.</th>" : ""}<th>Pauses valides</th><th>Plages déjeuner / pauses${schoolColRelevant ? " / sco." : ""}</th><th>Repos avant</th>
+    <th>Date</th><th>Période</th><th>Début</th><th>Fin</th><th>Amplitude</th><th>Travail / Max</th><th>🍽 Déjeuner</th>${schoolColRelevant ? "<th>Suivi sco.</th>" : ""}<th>Pauses valides</th><th>Plages déjeuner / pauses${schoolColRelevant ? " / sco." : ""}</th><th>Repos avant</th>${project.rules.trackTravel ? "<th>Trajets (hors ampl.)</th>" : ""}
   </tr></thead><tbody>`;
   for (const [dateStr, day] of days) { html += childTable(dateStr, day); }
   html += `</tbody></table>
@@ -437,6 +441,8 @@ export function exportProjectGlobalPDF(project: Project, selectedIds?: string[],
           <td ${TDT()}></td>
           ${cells(d => `<b>${fmtHHMM(d.stats?.workMin ?? 0)}</b>`)}
         </tr>
+        ${project.rules.trackTravel ? `<tr><td ${TDL}>Trajet aller</td><td ${TDT()}></td>${cells(d => fmtHHMM(d.session?.travel_go_min ?? 0))}</tr>
+        <tr><td ${TDL}>Trajet retour</td><td ${TDT()}></td>${cells(d => fmtHHMM(d.session?.travel_back_min ?? 0))}</tr>` : ""}
         <tr><td ${TDL}>Heure de fin de journée</td><td ${TDT()}></td>${cells(d => d.session?.end_time ? formatTime(d.session.end_time) : d.stats?.missingEnd ? `<span class="over">⚠ manq.</span>` : "")}</tr>
         <tr><td ${TDL}>Temps de travail autorisé</td><td ${TDT()}></td>${cells(d => (d.stats?.workMin ?? 0) > 0 ? fmtHHMM(d.maxWork) : "")}</tr>
         <tr>

@@ -1,6 +1,6 @@
 // Calculs legaux et regles de saisie : lances avant chaque mise en ligne.
 import { describe, expect, it } from "vitest";
-import { afterMidnight, computeRestBeforeMinutes, computeSessionStats, isSchoolTrackingActive, isVacation, timeStrToISO } from "../lib/helpers";
+import { afterMidnight, computeRestBeforeMinutes, computeSessionStats, isSchoolTrackingActive, isVacation, timeStrToISO, travelLabel } from "../lib/helpers";
 import { applyDayChanges, diffDay } from "../lib/daySync";
 import { DEFAULT_RULES, MIN_DAILY_REST_BY_BAND, type Child, type Project, type Session, type SessionEvent, type ShootingDay } from "../lib/types";
 
@@ -53,6 +53,14 @@ describe("repos entre deux journees", () => {
   it("exige 14h avant 16 ans et 12h de 16 a 17 ans", () => {
     expect(MIN_DAILY_REST_BY_BAND["6-11"]).toBe(14 * 60);
     expect(MIN_DAILY_REST_BY_BAND["16-18"]).toBe(12 * 60);
+  });
+});
+
+describe("trajets", () => {
+  it("n'ajoute pas les trajets a l'amplitude ni au travail", () => {
+    const s = { ...done("08:00", "12:00"), travel_go_min: 45, travel_back_min: 60 };
+    expect(stats(s)).toMatchObject({ amplitudeMin: 240, workMin: 240 });
+    expect(travelLabel(s)).toBe("Aller 45min · Retour 1h");
   });
 });
 

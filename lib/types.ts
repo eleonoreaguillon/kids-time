@@ -15,6 +15,8 @@ export interface Rules {
   maxDaysPerWeek: number;
   /** Affiche le depassement d'amplitude dans les exports (default: true) */
   showAmplitudeOverage?: boolean;
+  /** Suivi des temps de trajet domicile - tournage (default: false) */
+  trackTravel?: boolean;
 }
 
 export interface VacationPeriod { start: string; end: string; }
@@ -54,6 +56,9 @@ export interface Session {
   end_time?: string;
   status?: "working" | "paused" | "dejeuner" | "school" | "done";
   events?: SessionEvent[];
+  /** Trajets domicile <-> tournage, en minutes. Indicatif : hors amplitude. */
+  travel_go_min?: number;
+  travel_back_min?: number;
 }
 
 export interface ShootingDay {
