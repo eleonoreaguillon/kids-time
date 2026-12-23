@@ -13,6 +13,8 @@ export interface DayChanges {
   p_removed_sessions: string[];
   p_add_ids: string[];
   p_remove_ids: string[];
+  /** Absent = observations inchangees. */
+  p_observations?: string;
 }
 
 export function diffDay(prev: ShootingDay | undefined, next: ShootingDay): DayChanges {
@@ -26,6 +28,7 @@ export function diffDay(prev: ShootingDay | undefined, next: ShootingDay): DayCh
     p_removed_sessions: Object.keys(before).filter(id => !(id in after)),
     p_add_ids: newIds.filter(id => !oldIds.includes(id)),
     p_remove_ids: oldIds.filter(id => !newIds.includes(id)),
+    ...((next.observations || "") !== (prev?.observations || "") ? { p_observations: next.observations || "" } : {}),
   };
 }
 
@@ -34,5 +37,5 @@ export function applyDayChanges(day: ShootingDay, c: DayChanges): ShootingDay {
   const sessions = { ...(day.sessions || {}), ...c.p_sessions };
   for (const id of c.p_removed_sessions) delete sessions[id];
   const child_ids = [...new Set([...(day.child_ids || []), ...c.p_add_ids])].filter(id => !c.p_remove_ids.includes(id));
-  return { ...day, sessions, child_ids };
+  return { ...day, sessions, child_ids, ...(c.p_observations != null ? { observations: c.p_observations } : {}) };
 }

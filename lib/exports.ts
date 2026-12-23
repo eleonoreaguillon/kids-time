@@ -29,6 +29,7 @@ import {
   isVacation,
   sortByRoleThenAlpha,
   travelLabel,
+  observationsHTML,
 } from "./helpers";
 
 export function buildExportRows(project: Project, dateStr: string) {
@@ -119,13 +120,15 @@ export function exportDayToPDF(project: Project, dateStr: string) {
     th{background:#1e3a5f;color:white;padding:5px 6px;text-align:left;font-size:9px}
     td{padding:4px 6px;border-bottom:1px solid #e5e7eb;vertical-align:top;font-size:9px}
     tr:nth-child(even) td{background:#f8fafc}.over{color:#dc2626;font-weight:bold}.ok{color:#16a34a}
-    .footer{margin-top:20px;font-size:8px;color:#999;text-align:center}
+    .obs{border:1px solid #ccc;border-radius:4px;padding:6px 8px;margin-bottom:6px;page-break-inside:avoid;overflow-wrap:anywhere}
+  .footer{margin-top:20px;font-size:8px;color:#999;text-align:center}
     @media print{.back-btn{display:none}}
   </style></head><body>
   <button class="back-btn" onclick="window.close()">← Retour</button>
   <h1>KidsTime — Récapitulatif par enfant</h1><h2>${dateLabel} · ${project.name}</h2>`;
   for (const role of ALL_ROLES) { const rr = allRows.filter(r => r._child?.role === role); if (rr.length > 0) { html += `<h3 style="color:${ROLE_PRINT_COLORS[role]};border-color:${ROLE_PRINT_COLORS[role]}">${ROLE_LABELS[role]} (${rr.length})</h3>`; html += rr.map(childTable).join(""); } }
   const nr = allRows.filter(r => !r._child?.role); if (nr.length > 0) { html += `<h3>Statut non défini (${nr.length})</h3>`; html += nr.map(childTable).join(""); }
+  html += `<h3>Observations</h3><div class="obs">${observationsHTML(day.observations)}</div>`;
   html += `<div class="footer">Généré par KidsTime · Outil conçu par Éléonore Aguillon · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
   const w = window.open("", "_blank"); if (w) { w.document.write(html); w.document.close(); setTimeout(() => w.print(), 500); }
 }
@@ -292,6 +295,7 @@ export function exportChildAllDays(project: Project, child: Child, dateRanges?: 
   th{background:#1e3a5f;color:white;padding:5px 6px;text-align:left;font-size:9px}
   td{padding:4px 6px;border-bottom:1px solid #e5e7eb;vertical-align:top}
   tr:nth-child(even) td{background:#f8fafc}
+  .obs{border:1px solid #ccc;border-radius:4px;padding:6px 8px;margin-bottom:6px;page-break-inside:avoid;overflow-wrap:anywhere}
   .footer{margin-top:20px;font-size:8px;color:#999;text-align:center}
   @media print{.back-btn{display:none}}</style></head><body>
   <button class="back-btn" onclick="window.close()">← Retour</button>
@@ -302,6 +306,8 @@ export function exportChildAllDays(project: Project, child: Child, dateRanges?: 
   </tr></thead><tbody>`;
   for (const [dateStr, day] of days) { html += childTable(dateStr, day); }
   html += `</tbody></table>
+  <h3 style="font-size:11px;margin:16px 0 6px">Observations</h3>
+  ${days.map(([d, day]) => `<div class="obs"><b>${new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" })}</b> : ${observationsHTML(day.observations)}</div>`).join("")}
   <div class="footer">Généré par KidsTime · Outil conçu par Éléonore Aguillon · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
   const w = window.open("", "_blank"); if (w) { w.document.write(html); w.document.close(); setTimeout(() => w.print(), 500); }
 }
@@ -353,7 +359,8 @@ export function exportProjectGlobalPDF(project: Project, selectedIds?: string[],
     .child-block{margin-bottom:24px;page-break-inside:avoid}
     table{border-collapse:collapse}
     .over{color:#dc2626;font-weight:bold}
-    .footer{margin-top:16px;font-size:7px;color:#999;text-align:center}
+    .obs{border:1px solid #ccc;border-radius:4px;padding:6px 8px;margin-bottom:6px;page-break-inside:avoid;overflow-wrap:anywhere}
+  .footer{margin-top:16px;font-size:7px;color:#999;text-align:center}
     @media print{.back-btn{display:none}}
   </style></head><body>
   <button class="back-btn" onclick="window.close()">← Retour</button>
@@ -464,6 +471,8 @@ export function exportProjectGlobalPDF(project: Project, selectedIds?: string[],
       </tbody>
     </table></div>`;
   }
+
+  html += `<h3 style="font-size:11px;margin:12px 0 6px">Observations</h3>` + sortedDates.map(d => `<div class="obs"><b>${new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</b> : ${observationsHTML(project.shootingDays[d].observations)}</div>`).join("");
 
   html += `<div class="footer">Généré par KidsTime · Outil conçu par Éléonore Aguillon · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
   const w = window.open("", "_blank"); if (w) { w.document.write(html); w.document.close(); setTimeout(() => w.print(), 500); }

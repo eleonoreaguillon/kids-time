@@ -105,6 +105,13 @@ export function travelLabel(session: Session | undefined): string {
   return `Aller ${go ? formatMinutes(go) : "--"} · Retour ${back ? formatMinutes(back) : "--"}`;
 }
 
+// Texte saisi par l'utilisateur, rendu sans danger pour le HTML des PDF
+export function observationsHTML(text: string | null | undefined): string {
+  const t = (text || "").trim();
+  if (!t) return "<i>non renseigné</i>";
+  return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>");
+}
+
 export function isoToTimeStr(iso: string | undefined): string {
   if (!iso) return "";
   return new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
