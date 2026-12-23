@@ -17,6 +17,8 @@ export interface Rules {
   showAmplitudeOverage?: boolean;
   /** Suivi des temps de trajet domicile - tournage (default: false) */
   trackTravel?: boolean;
+  /** Le suivi scolaire compte dans l'amplitude de presence (default: true) */
+  schoolInAmplitude?: boolean;
 }
 
 export interface VacationPeriod { start: string; end: string; }

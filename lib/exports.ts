@@ -129,7 +129,7 @@ export function exportDayToPDF(project: Project, dateStr: string) {
   for (const role of ALL_ROLES) { const rr = allRows.filter(r => r._child?.role === role); if (rr.length > 0) { html += `<h3 style="color:${ROLE_PRINT_COLORS[role]};border-color:${ROLE_PRINT_COLORS[role]}">${ROLE_LABELS[role]} (${rr.length})</h3>`; html += rr.map(childTable).join(""); } }
   const nr = allRows.filter(r => !r._child?.role); if (nr.length > 0) { html += `<h3>Statut non défini (${nr.length})</h3>`; html += nr.map(childTable).join(""); }
   html += `<h3>Observations</h3><div class="obs">${observationsHTML(day.observations)}</div>`;
-  html += `<div class="footer">Généré par KidsTime · Outil conçu par Éléonore Aguillon · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
+  html += `<div class="footer">${project.rules.schoolInAmplitude === false ? "Amplitude calculée hors suivi scolaire.<br>" : ""}Généré par KidsTime · Outil conçu par Éléonore Aguillon · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
   const w = window.open("", "_blank"); if (w) { w.document.write(html); w.document.close(); setTimeout(() => w.print(), 500); }
 }
 
@@ -308,7 +308,7 @@ export function exportChildAllDays(project: Project, child: Child, dateRanges?: 
   html += `</tbody></table>
   <h3 style="font-size:11px;margin:16px 0 6px">Observations</h3>
   ${days.map(([d, day]) => `<div class="obs"><b>${new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" })}</b> : ${observationsHTML(day.observations)}</div>`).join("")}
-  <div class="footer">Généré par KidsTime · Outil conçu par Éléonore Aguillon · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
+  <div class="footer">${project.rules.schoolInAmplitude === false ? "Amplitude calculée hors suivi scolaire.<br>" : ""}Généré par KidsTime · Outil conçu par Éléonore Aguillon · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
   const w = window.open("", "_blank"); if (w) { w.document.write(html); w.document.close(); setTimeout(() => w.print(), 500); }
 }
 
@@ -474,6 +474,6 @@ export function exportProjectGlobalPDF(project: Project, selectedIds?: string[],
 
   html += `<h3 style="font-size:11px;margin:12px 0 6px">Observations</h3>` + sortedDates.map(d => `<div class="obs"><b>${new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</b> : ${observationsHTML(project.shootingDays[d].observations)}</div>`).join("");
 
-  html += `<div class="footer">Généré par KidsTime · Outil conçu par Éléonore Aguillon · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
+  html += `<div class="footer">${project.rules.schoolInAmplitude === false ? "Amplitude calculée hors suivi scolaire.<br>" : ""}Généré par KidsTime · Outil conçu par Éléonore Aguillon · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
   const w = window.open("", "_blank"); if (w) { w.document.write(html); w.document.close(); setTimeout(() => w.print(), 500); }
 }

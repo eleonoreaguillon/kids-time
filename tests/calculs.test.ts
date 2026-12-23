@@ -56,6 +56,16 @@ describe("repos entre deux journees", () => {
   });
 });
 
+describe("reglage du suivi scolaire", () => {
+  const s = done("08:00", "16:00", [ev("school_start", "09:00"), ev("school_end", "10:00")]);
+  it("compte le suivi scolaire dans l'amplitude par defaut", () => {
+    expect(stats(s).amplitudeMin).toBe(480);
+  });
+  it("le retire quand le projet le decide, sans toucher au travail", () => {
+    expect(computeSessionStats(s, { ...DEFAULT_RULES, schoolInAmplitude: false })).toMatchObject({ amplitudeMin: 420, workMin: 420 });
+  });
+});
+
 describe("trajets", () => {
   it("n'ajoute pas les trajets a l'amplitude ni au travail", () => {
     const s = { ...done("08:00", "12:00"), travel_go_min: 45, travel_back_min: 60 };

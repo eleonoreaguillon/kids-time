@@ -2440,6 +2440,14 @@ function SettingsTab({ rules, onUpdateRules, project, onRename, onDelete, isOwne
         <div className="text-[10px] text-slate-500 mt-2">Trajets domicile – tournage, notés par enfant et par journée. Indicatif : ils ne sont pas comptés dans l&apos;amplitude de présence.</div>
       </div>
 
+      <div className="bg-slate-900/50 border border-slate-700 rounded-2xl p-4">
+        <h2 className="font-bold text-sm text-white mb-3" style={{ fontFamily: "Syne, sans-serif" }}>Suivi scolaire et amplitude</h2>
+        <button onClick={() => onUpdateRules(r => ({ ...r, schoolInAmplitude: r.schoolInAmplitude === false }))} className={`w-full py-2.5 rounded-xl text-sm font-semibold border ${rules.schoolInAmplitude !== false ? "bg-blue-600 border-blue-500 text-white" : "bg-slate-800 border-slate-600 text-slate-400"}`}>
+          {rules.schoolInAmplitude !== false ? "✓ Compté dans l'amplitude" : "Non compté dans l'amplitude"}
+        </button>
+        <div className="text-[10px] text-slate-500 mt-2">S&apos;applique à toutes les journées du projet, y compris passées. Le suivi scolaire reste hors temps de travail dans les deux cas.</div>
+      </div>
+
       <h2 className="font-bold text-base mb-1" style={{ fontFamily: "Syne, sans-serif" }}>Paramètres DRIEETS</h2>
       <div className="space-y-2">
         {([["Amplitude max", "maxAmplitudeMinutes", 60, 720, 30], ["Pause minimum", "minBreakMinutes", 5, 60, 1]] as const).map(([label, key, min, max, step]) => (
@@ -2706,7 +2714,7 @@ function ChildFormModal({ child, project, onSave, onClose }: { child: Child | nu
           <button type="button" onClick={() => setSchoolTracking(v => !v)} className={`px-3 py-2 rounded-lg text-xs font-semibold border w-fit ${schoolTracking ? "bg-indigo-700 border-indigo-500 text-white" : "bg-slate-800 border-slate-600 text-slate-400"}`}>
             {schoolTracking ? "✓ Activé" : "Désactivé"}
           </button>
-          <div className="text-[10px] text-slate-500">Active le bouton 📚 Suivi scolaire pour cet enfant pendant le tournage. Inclus dans l&apos;amplitude, hors temps de travail et hors pause.</div>
+          <div className="text-[10px] text-slate-500">Active le bouton 📚 Suivi scolaire pour cet enfant pendant le tournage. Hors temps de travail et hors pause. Compté dans l&apos;amplitude, sauf réglage contraire dans les paramètres du projet.</div>
           {schoolTracking && (
             <>
               {schoolPeriods.map((p, i) => <div key={i} className="flex items-center gap-2 mt-2 text-sm text-slate-300"><span>{p.start} → {p.end}</span><button onClick={() => setSchoolPeriods(v => v.filter((_, j) => j !== i))} className="text-red-400 w-6 h-6 flex items-center justify-center">✕</button></div>)}
