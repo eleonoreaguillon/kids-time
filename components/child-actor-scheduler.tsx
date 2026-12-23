@@ -2448,6 +2448,14 @@ function SettingsTab({ rules, onUpdateRules, project, onRename, onDelete, isOwne
         <div className="text-[10px] text-slate-500 mt-2">S&apos;applique à toutes les journées du projet, y compris passées. Le suivi scolaire reste hors temps de travail dans les deux cas.</div>
       </div>
 
+      <div className="bg-slate-900/50 border border-slate-700 rounded-2xl p-4">
+        <h2 className="font-bold text-sm text-white mb-3" style={{ fontFamily: "Syne, sans-serif" }}>Amplitude max dans les exports</h2>
+        <button onClick={() => onUpdateRules(r => ({ ...r, showAmplitudeOverage: r.showAmplitudeOverage === false }))} className={`w-full py-2.5 rounded-xl text-sm font-semibold border ${rules.showAmplitudeOverage !== false ? "bg-blue-600 border-blue-500 text-white" : "bg-slate-800 border-slate-600 text-slate-400"}`}>
+          {rules.showAmplitudeOverage !== false ? "✓ Affichée dans les PDF" : "Masquée dans les PDF"}
+        </button>
+        <div className="text-[10px] text-slate-500 mt-2">Quand elle est masquée, les colonnes « amplitude autorisée » et « dépassement d&apos;amplitude » n&apos;apparaissent dans aucun PDF. L&apos;amplitude de présence reste affichée.</div>
+      </div>
+
       <h2 className="font-bold text-base mb-1" style={{ fontFamily: "Syne, sans-serif" }}>Paramètres DRIEETS</h2>
       <div className="space-y-2">
         {([["Amplitude max", "maxAmplitudeMinutes", 60, 720, 30], ["Pause minimum", "minBreakMinutes", 5, 60, 1]] as const).map(([label, key, min, max, step]) => (
@@ -2487,23 +2495,6 @@ function SettingsTab({ rules, onUpdateRules, project, onRename, onDelete, isOwne
           </div>
         ))}</div>
         <div className="text-[10px] text-slate-500 mt-1">Obligation légale (DRIEETS), non modifiable.</div>
-      </div>
-
-      {/* Options d'export */}
-      <div className="mt-2">
-        <h3 className="text-xs font-semibold text-slate-300 mb-2 uppercase tracking-wider">Options des exports</h3>
-        <label className="flex items-start gap-3 bg-slate-900/50 border border-slate-700 rounded-xl p-3 cursor-pointer">
-          <input
-            type="checkbox"
-            className="accent-blue-500 w-5 h-5 mt-0.5 flex-shrink-0"
-            checked={rules.showAmplitudeOverage !== false}
-            onChange={e => onUpdateRules(r => ({ ...r, showAmplitudeOverage: e.target.checked }))}
-          />
-          <div className="flex-1">
-            <div className="text-sm text-white">Afficher les informations d&apos;amplitude max</div>
-            <div className="text-[10px] text-slate-400 mt-0.5">Si décoché, les colonnes &laquo;&nbsp;amplitude autorisée&nbsp;&raquo; et &laquo;&nbsp;dépassement d&apos;amplitude&nbsp;&raquo; n&apos;apparaissent dans aucun PDF (jour, par enfant, récap global). Seule l&apos;amplitude de présence reste affichée.</div>
-          </div>
-        </label>
       </div>
 
       {/* Collaborateurs */}
