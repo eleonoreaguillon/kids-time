@@ -5,7 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import {
   ROLE_LABELS, ROLE_COLORS, ALL_ROLES, AGE_BAND_LABELS,
   getAge, getAgeBand, isMinor, formatMinutes, formatTime, isSchoolTrackingActive, isVacation,
-  computeSessionStats, buildExportRows,
+  computeSessionStats, buildExportRows, travelLabel,
   exportDayToPDF, exportChildAllDays,
   exportProjectGlobalPDF,
   SelectChildrenForExportModal,
@@ -41,6 +41,7 @@ function normalizeProject(data: any): Project {
 // ─── Per-child detail card (mirrors the host ChildCard info) ──────────────────
 function ChildDetailRow({ row, dateStr }: { row: any; dateStr: string }) {
   const { _child: child, _session: session, _stats: stats, _maxWork: maxWork, _maxAmp: maxAmp, _vacation: vacation, _band: band, _restBeforeMin: restBeforeMin, _restShort: restShort } = row;
+  const trips = row["Trajets (hors amplitude)"] as string | undefined;
   const role = child.role as ChildRole | undefined;
   const workOver = stats ? Math.max(0, stats.workMin - maxWork) : 0;
   const ampOver = stats ? Math.max(0, stats.amplitudeMin - maxAmp) : 0;
@@ -68,6 +69,7 @@ function ChildDetailRow({ row, dateStr }: { row: any; dateStr: string }) {
             <div className="text-slate-400">Pauses valides <span className="text-green-300 font-mono">{formatMinutes(stats.validBreakMin)}</span></div>
             {(isSchoolTrackingActive(child, dateStr) || stats.schoolMin > 0) && <div className="text-slate-400">📚 Suivi scolaire <span className="text-indigo-300 font-mono">{formatMinutes(stats.schoolMin)}</span></div>}
           </div>
+          {trips && trips !== "--" && <div className="text-[10px] text-slate-400">🚗 Trajets (hors amplitude) : {travelLabel(session)}</div>}
           {(workOver > 0 || ampOver > 0 || restShort) && (
             <div className="flex gap-2 flex-wrap pt-1">
               {workOver > 0 && <span className="text-[10px] bg-red-900/40 border border-red-700 text-red-300 px-2 py-0.5 rounded-full">🚫 Dépass. travail {formatMinutes(workOver)}</span>}

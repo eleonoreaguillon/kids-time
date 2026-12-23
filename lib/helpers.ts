@@ -98,6 +98,13 @@ export function afterMidnight(iso: string, startISO: string | undefined): string
   return t.toISOString();
 }
 
+// Libelle des trajets d'une journee (indicatif, jamais compte dans l'amplitude)
+export function travelLabel(session: Session | undefined): string {
+  const go = session?.travel_go_min, back = session?.travel_back_min;
+  if (!go && !back) return "--";
+  return `Aller ${go ? formatMinutes(go) : "--"} · Retour ${back ? formatMinutes(back) : "--"}`;
+}
+
 export function isoToTimeStr(iso: string | undefined): string {
   if (!iso) return "";
   return new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
