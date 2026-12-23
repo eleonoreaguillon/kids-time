@@ -719,6 +719,9 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
     const day = ensureLocalDay(dateStr);
     await updateDaySessions(dateStr, { ...day.sessions, [childId]: { ...day.sessions?.[childId], [field]: minutes } });
   }
+  async function setObservations(dateStr: string, text: string) {
+    await persistDay({ ...ensureLocalDay(dateStr), observations: text });
+  }
   async function getOrCreateDay(dateStr: string): Promise<ShootingDay> {
     return ensureLocalDay(dateStr);
   }
@@ -1012,6 +1015,7 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
     onExportPDF={() => exportDayToPDF(activeProject, activeDate)}
     onLockDay={() => lockDay(activeDate)}
     onUnlockDay={() => unlockDay(activeDate)}
+    onSetObservations={text => setObservations(activeDate, text)}
     onSetTravel={(cid, field, min) => setTravel(activeDate, cid, field, min)}
     onPrintBlank={() => exportDayBlankSheet(activeProject, activeDate)}
     onChangeDate={(d: string) => setActiveDate(d)}
@@ -2436,6 +2440,14 @@ function SettingsTab({ rules, onUpdateRules, project, onRename, onDelete, isOwne
         <div className="text-[10px] text-slate-500 mt-2">Trajets domicile – tournage, notés par enfant et par journée. Indicatif : ils ne sont pas comptés dans l&apos;amplitude de présence.</div>
       </div>
 
+      <div className="bg-slate-900/50 border border-slate-700 rounded-2xl p-4">
+        <h2 className="font-bold text-sm text-white mb-3" style={{ fontFamily: "Syne, sans-serif" }}>Suivi scolaire et amplitude</h2>
+        <button onClick={() => onUpdateRules(r => ({ ...r, schoolInAmplitude: r.schoolInAmplitude === false }))} className={`w-full py-2.5 rounded-xl text-sm font-semibold border ${rules.schoolInAmplitude !== false ? "bg-blue-600 border-blue-500 text-white" : "bg-slate-800 border-slate-600 text-slate-400"}`}>
+          {rules.schoolInAmplitude !== false ? "✓ Compté dans l'amplitude" : "Non compté dans l'amplitude"}
+        </button>
+        <div className="text-[10px] text-slate-500 mt-2">S&apos;applique à toutes les journées du projet, y compris passées. Le suivi scolaire reste hors temps de travail dans les deux cas.</div>
+      </div>
+
       <h2 className="font-bold text-base mb-1" style={{ fontFamily: "Syne, sans-serif" }}>Paramètres DRIEETS</h2>
       <div className="space-y-2">
         {([["Amplitude max", "maxAmplitudeMinutes", 60, 720, 30], ["Pause minimum", "minBreakMinutes", 5, 60, 1]] as const).map(([label, key, min, max, step]) => (
@@ -2702,7 +2714,7 @@ function ChildFormModal({ child, project, onSave, onClose }: { child: Child | nu
           <button type="button" onClick={() => setSchoolTracking(v => !v)} className={`px-3 py-2 rounded-lg text-xs font-semibold border w-fit ${schoolTracking ? "bg-indigo-700 border-indigo-500 text-white" : "bg-slate-800 border-slate-600 text-slate-400"}`}>
             {schoolTracking ? "✓ Activé" : "Désactivé"}
           </button>
-          <div className="text-[10px] text-slate-500">Active le bouton 📚 Suivi scolaire pour cet enfant pendant le tournage. Inclus dans l&apos;amplitude, hors temps de travail et hors pause.</div>
+          <div className="text-[10px] text-slate-500">Active le bouton 📚 Suivi scolaire pour cet enfant pendant le tournage. Hors temps de travail et hors pause. Compté dans l&apos;amplitude, sauf réglage contraire dans les paramètres du projet.</div>
           {schoolTracking && (
             <>
               {schoolPeriods.map((p, i) => <div key={i} className="flex items-center gap-2 mt-2 text-sm text-slate-300"><span>{p.start} → {p.end}</span><button onClick={() => setSchoolPeriods(v => v.filter((_, j) => j !== i))} className="text-red-400 w-6 h-6 flex items-center justify-center">✕</button></div>)}
@@ -2978,7 +2990,7 @@ function ManageChildrenList({ project, childIds, onToggleChild, onPendingUncheck
   );
 }
 
-function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSession, onCancelSession, onApplyEvent, onResumeAs, onResumeOneAs, onTransition, onTransitionOne, onCancelLastEvent, onEndSessions, onReopenSession, onToggleChild, onAddGroup, onRemoveGroup, onEditEventTime, onEditEventType, onDeleteEvent, onEditStartTime, onEditEndTime, onExportPDF, onPrintBlank, onChangeDate, onSwitchTab, onLockDay, onUnlockDay, onSetTravel }: {
+function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSession, onCancelSession, onApplyEvent, onResumeAs, onResumeOneAs, onTransition, onTransitionOne, onCancelLastEvent, onEndSessions, onReopenSession, onToggleChild, onAddGroup, onRemoveGroup, onEditEventTime, onEditEventType, onDeleteEvent, onEditStartTime, onEditEndTime, onExportPDF, onPrintBlank, onChangeDate, onSwitchTab, onLockDay, onUnlockDay, onSetTravel, onSetObservations }: {
   project: Project; dateStr: string; onBack: () => void;
   onStartSessions: (cids: string[], t?: string, kind?: "travail" | "dejeuner" | "school") => void;
   onStartSession: (cid: string, t?: string, kind?: "travail" | "dejeuner" | "school") => void;
@@ -2999,6 +3011,7 @@ function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSessio
   onChangeDate: (dateStr: string) => void;
   onLockDay: () => Promise<string | null>;
   onUnlockDay: () => Promise<string | null>;
+  onSetObservations: (text: string) => void;
   onSetTravel: (cid: string, field: "travel_go_min" | "travel_back_min", minutes: number) => void;
   onSwitchTab: (t: "calendar" | "children" | "groups" | "settings") => void;
 }) {
@@ -3219,6 +3232,8 @@ function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSessio
             })}</div>
         }
 
+        {childIds.length > 0 && <ObservationsBox key={dateStr} value={day.observations || ""} locked={locked} onSave={onSetObservations} />}
+
         {!locked && childIds.length > 0 && dateStr <= todayStr() && (
           <button onClick={() => setLockModal("lock")} className="mt-4 w-full bg-emerald-700 hover:bg-emerald-600 text-white py-3 rounded-xl font-bold text-sm">🔒 Boucler la journée</button>
         )}
@@ -3302,6 +3317,37 @@ function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSessio
 }
 
 type TransitionTarget = "travail" | "pause" | "dejeuner" | "school" | "end";
+
+// Observations de la journee : enregistrees en quittant l'encadre, ou apres
+// 2 secondes sans frappe.
+function ObservationsBox({ value, locked, onSave }: { value: string; locked: boolean; onSave: (text: string) => void }) {
+  const [text, setText] = useState(value);
+  const editing = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Une saisie faite ailleurs s'affiche, sauf pendant qu'on ecrit
+  useEffect(() => { if (!editing.current) setText(value); }, [value]);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  function save(next: string) {
+    if (timer.current) clearTimeout(timer.current);
+    if (next !== value) onSave(next);
+  }
+  return (
+    <div className="mt-4 bg-slate-900/50 border border-slate-700 rounded-xl p-3">
+      <label htmlFor="observations" className="block text-[10px] text-slate-400 uppercase tracking-wider mb-2">📝 Observations</label>
+      <textarea id="observations" rows={4} maxLength={2000} disabled={locked} value={text}
+        placeholder={locked ? "non renseigné" : "Informations sur la journée et les enfants…"}
+        onFocus={() => { editing.current = true; }}
+        onChange={e => {
+          const next = e.target.value;
+          setText(next);
+          if (timer.current) clearTimeout(timer.current);
+          timer.current = setTimeout(() => save(next), 2000);
+        }}
+        onBlur={() => { editing.current = false; save(text); }}
+        className="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-blue-500 placeholder:text-slate-500 disabled:opacity-70" />
+    </div>
+  );
+}
 
 function TimeActionModal({ mode, title, childCount, dateStr, availableTargets, schoolAvailable, unchanged, onConfirm, onClose }: {
   mode: "start" | "transition";

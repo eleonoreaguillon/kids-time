@@ -105,6 +105,13 @@ export function travelLabel(session: Session | undefined): string {
   return `Aller ${go ? formatMinutes(go) : "--"} · Retour ${back ? formatMinutes(back) : "--"}`;
 }
 
+// Texte saisi par l'utilisateur, rendu sans danger pour le HTML des PDF
+export function observationsHTML(text: string | null | undefined): string {
+  const t = (text || "").trim();
+  if (!t) return "<i>non renseigné</i>";
+  return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>");
+}
+
 export function isoToTimeStr(iso: string | undefined): string {
   if (!iso) return "";
   return new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
@@ -176,7 +183,7 @@ export function computeSessionStats(session: Session | undefined, rules: Rules):
   const missingEnd = !session.end_time && Date.now() - start.getTime() > 20 * 3600 * 1000;
   const lastEventTime = session.events?.length ? session.events[session.events.length - 1].time : session.start_time;
   const now = session.end_time ? new Date(session.end_time) : missingEnd ? new Date(lastEventTime) : new Date();
-  const amplitudeMin = Math.floor((now.getTime() - start.getTime()) / 60000);
+  const presenceMin = Math.floor((now.getTime() - start.getTime()) / 60000);
   const events = session.events || [];
   let workMin = 0, breakMin = 0, validBreakMin = 0, dejeunerMin = 0, schoolMin = 0, lastRef = start;
   const breakSlots: SessionStats["breakSlots"] = [];
@@ -217,6 +224,7 @@ export function computeSessionStats(session: Session | undefined, rules: Rules):
     const last = [...events].reverse().find(e => e.type === "pause_end" || e.type === "dejeuner_end" || e.type === "school_end");
     timeSinceBreak = Math.floor((now.getTime() - new Date(last ? last.time : session.start_time).getTime()) / 60000);
   }
+  const amplitudeMin = rules.schoolInAmplitude === false ? presenceMin - schoolMin : presenceMin;
   return { amplitudeMin, workMin, breakMin, validBreakMin, dejeunerMin, schoolMin, timeSinceBreak: missingEnd ? null : timeSinceBreak, missingEnd, start, now, breakSlots };
 }
 

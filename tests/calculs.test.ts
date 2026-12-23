@@ -1,6 +1,6 @@
 // Calculs legaux et regles de saisie : lances avant chaque mise en ligne.
 import { describe, expect, it } from "vitest";
-import { afterMidnight, computeRestBeforeMinutes, computeSessionStats, isSchoolTrackingActive, isVacation, timeStrToISO, travelLabel } from "../lib/helpers";
+import { afterMidnight, computeRestBeforeMinutes, computeSessionStats, isSchoolTrackingActive, isVacation, timeStrToISO, travelLabel, observationsHTML } from "../lib/helpers";
 import { applyDayChanges, diffDay } from "../lib/daySync";
 import { DEFAULT_RULES, MIN_DAILY_REST_BY_BAND, type Child, type Project, type Session, type SessionEvent, type ShootingDay } from "../lib/types";
 
@@ -56,11 +56,35 @@ describe("repos entre deux journees", () => {
   });
 });
 
+describe("reglage du suivi scolaire", () => {
+  const s = done("08:00", "16:00", [ev("school_start", "09:00"), ev("school_end", "10:00")]);
+  it("compte le suivi scolaire dans l'amplitude par defaut", () => {
+    expect(stats(s).amplitudeMin).toBe(480);
+  });
+  it("le retire quand le projet le decide, sans toucher au travail", () => {
+    expect(computeSessionStats(s, { ...DEFAULT_RULES, schoolInAmplitude: false })).toMatchObject({ amplitudeMin: 420, workMin: 420 });
+  });
+});
+
 describe("trajets", () => {
   it("n'ajoute pas les trajets a l'amplitude ni au travail", () => {
     const s = { ...done("08:00", "12:00"), travel_go_min: 45, travel_back_min: 60 };
     expect(stats(s)).toMatchObject({ amplitudeMin: 240, workMin: 240 });
     expect(travelLabel(s)).toBe("Aller 45min · Retour 1h");
+  });
+});
+
+describe("observations", () => {
+  it("ecrit « non renseigné » quand l'encadre est vide", () => {
+    expect(observationsHTML("  ")).toContain("non renseigné");
+  });
+  it("neutralise le HTML saisi", () => {
+    expect(observationsHTML("<img src=x>\nok")).toBe("&lt;img src=x&gt;<br>ok");
+  });
+  it("n'envoie les observations que si elles changent", () => {
+    const d: ShootingDay = { id: "d", project_id: "p", date: DAY, child_ids: [], sessions: {}, observations: "a" };
+    expect(diffDay(d, { ...d, sessions: { x: {} } }).p_observations).toBeUndefined();
+    expect(diffDay(d, { ...d, observations: "" }).p_observations).toBe("");
   });
 });
 

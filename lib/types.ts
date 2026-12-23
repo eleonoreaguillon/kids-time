@@ -17,6 +17,8 @@ export interface Rules {
   showAmplitudeOverage?: boolean;
   /** Suivi des temps de trajet domicile - tournage (default: false) */
   trackTravel?: boolean;
+  /** Le suivi scolaire compte dans l'amplitude de presence (default: true) */
+  schoolInAmplitude?: boolean;
 }
 
 export interface VacationPeriod { start: string; end: string; }
@@ -69,6 +71,8 @@ export interface ShootingDay {
   sessions: Record<string, Session>;
   /** Date du bouclage ; une journee bouclee n'est plus modifiable. */
   locked_at?: string | null;
+  /** Notes libres sur la journee et les enfants. */
+  observations?: string | null;
 }
 
 export interface Project {
