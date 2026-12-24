@@ -1660,6 +1660,8 @@ function ProjectView({ project, tab, onTabChange, onBack, onAddChild, onAddChild
   const [groupModal, setGroupModal] = useState<Group | "new" | null>(null);
   const [shareModal, setShareModal] = useState(false);
   const [exportModal, setExportModal] = useState<false | { dateRange?: { from: string; to: string }; label?: string }>(false);
+  // Exports PDF reserves a la personne qui a cree le projet
+  const canExport = project.is_owner !== false;
   const tabs = [{ id: "calendar", label: "📅" }, { id: "children", label: "👦" }, { id: "groups", label: "👥" }, { id: "settings", label: "⚙️" }];
   const tabLabels: Record<string, string> = { calendar: "Calendrier", children: "Enfants", groups: "Groupes", settings: "Paramètres" };
   return (
@@ -1679,7 +1681,7 @@ function ProjectView({ project, tab, onTabChange, onBack, onAddChild, onAddChild
       {/* Fix #5/#6: project export button */}
       {tab === "calendar" && (
         <div className="px-4 pt-3">
-          <button onClick={() => setExportModal({})} className="w-full text-xs text-blue-400 border border-blue-800/60 px-3 py-2 rounded-lg">📄 Récap. global PDF</button>
+          {canExport && <button onClick={() => setExportModal({})} className="w-full text-xs text-blue-400 border border-blue-800/60 px-3 py-2 rounded-lg">📄 Récap. global PDF</button>}
         </div>
       )}
       {exportModal && (
@@ -1692,7 +1694,7 @@ function ProjectView({ project, tab, onTabChange, onBack, onAddChild, onAddChild
       )}
 
       <div className="px-4 py-4">
-        {tab === "calendar" && <CalendarTab project={project} onOpenDay={onOpenDay} onExportRange={(from, to, label) => setExportModal({ dateRange: { from, to }, label })} />}
+        {tab === "calendar" && <CalendarTab project={project} onOpenDay={onOpenDay} onExportRange={canExport ? (from, to, label) => setExportModal({ dateRange: { from, to }, label }) : undefined} />}
         {tab === "children" && <ChildrenTab project={project} onAdd={() => setChildModal("new")} onEdit={c => setChildModal(c)} onRemove={onRemoveChild} onImport={onAddChildren} onArchive={onArchiveChild} onExportChildDays={onExportChildDays} />}
         {tab === "groups" && <GroupsTab project={project} onAdd={() => setGroupModal("new")} onRemove={onRemoveGroup} onUpdateGroup={onUpdateGroup} />}
         {tab === "settings" && <SettingsTab rules={project.rules} onUpdateRules={onUpdateRules} project={project} onRename={onRename} onDelete={onDelete} isOwner={project.is_owner !== false} />}
@@ -2178,7 +2180,7 @@ function ChildrenTab({ project, onAdd, onEdit, onRemove, onImport, onArchive, on
             <div className="flex gap-2 mt-2 ml-1">
               <button onClick={() => onEdit(c)} className="text-[10px] text-slate-400 border border-slate-700 px-2 py-1 rounded-lg">✏️ Modifier</button>
               {/* Fix #4: per-child export */}
-              <button onClick={() => setExportingChild(c)} className="text-[10px] text-blue-400 border border-blue-800/60 px-2 py-1 rounded-lg">📄 Récap journées</button>
+              {project.is_owner !== false && <button onClick={() => setExportingChild(c)} className="text-[10px] text-blue-400 border border-blue-800/60 px-2 py-1 rounded-lg">📄 Récap journées</button>}
               {/* Fix #3: archive */}
               {!c.archived
                 ? <button onClick={() => onArchive(c.id, true)} className="text-[10px] text-amber-400 border border-amber-800/60 px-2 py-1 rounded-lg">📦 Archiver</button>
@@ -3113,8 +3115,10 @@ function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSessio
             title={nextDate ? `Journée suivante : ${fmtShort(nextDate)}` : "Pas de journée suivante"}
             className={`w-7 h-8 flex items-center justify-center rounded-lg border flex-shrink-0 ${nextDate ? "border-blue-800/60 text-blue-300 hover:bg-blue-900/30" : "border-slate-800 text-slate-700 cursor-not-allowed"}`}
           >›</button>
-          <button onClick={onPrintBlank} className="text-xs text-slate-300 border border-slate-600 px-2 py-1.5 rounded-lg flex-shrink-0" title="Fiche papier vierge à remplir au stylo">🖨</button>
-          <button onClick={onExportPDF} className="text-xs text-blue-400 border border-blue-800/60 px-2 py-1.5 rounded-lg flex-shrink-0">PDF</button>
+          {project.is_owner !== false && <>
+            <button onClick={onPrintBlank} className="text-xs text-slate-300 border border-slate-600 px-2 py-1.5 rounded-lg flex-shrink-0" title="Fiche papier vierge à remplir au stylo">🖨</button>
+            <button onClick={onExportPDF} className="text-xs text-blue-400 border border-blue-800/60 px-2 py-1.5 rounded-lg flex-shrink-0">PDF</button>
+          </>}
         </div>
 
         {/* Fix #7: action bar with count badge always showing */}
