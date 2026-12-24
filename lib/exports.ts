@@ -32,6 +32,14 @@ import {
   observationsHTML,
 } from "./helpers";
 
+// Ligne placee sous le titre de chaque PDF
+function exportStamp(): string {
+  const now = new Date();
+  const day = now.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+  const time = now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", "h");
+  return `<div style="font-size:9px;color:#666;margin:-4px 0 10px">Document exporté le ${day} à ${time}</div>`;
+}
+
 export function buildExportRows(project: Project, dateStr: string) {
   const day = project.shootingDays[dateStr]; if (!day) return [];
   const showAmpOver = project.rules.showAmplitudeOverage !== false;
@@ -125,11 +133,11 @@ export function exportDayToPDF(project: Project, dateStr: string) {
     @media print{.back-btn{display:none}}
   </style></head><body>
   <button class="back-btn" onclick="window.close()">← Retour</button>
-  <h1>KidsTime — Récapitulatif par enfant</h1><h2>${dateLabel} · ${project.name}</h2>`;
+  <h1>KidsTime — Récapitulatif par enfant</h1><h2>${dateLabel} · ${project.name}</h2>${exportStamp()}`;
   for (const role of ALL_ROLES) { const rr = allRows.filter(r => r._child?.role === role); if (rr.length > 0) { html += `<h3 style="color:${ROLE_PRINT_COLORS[role]};border-color:${ROLE_PRINT_COLORS[role]}">${ROLE_LABELS[role]} (${rr.length})</h3>`; html += rr.map(childTable).join(""); } }
   const nr = allRows.filter(r => !r._child?.role); if (nr.length > 0) { html += `<h3>Statut non défini (${nr.length})</h3>`; html += nr.map(childTable).join(""); }
   html += `<h3>Observations</h3><div class="obs">${observationsHTML(day.observations)}</div>`;
-  html += `<div class="footer">${project.rules.schoolInAmplitude === false ? "Amplitude calculée hors suivi scolaire.<br>" : ""}Généré par KidsTime · Outil conçu par Éléonore Aguillon · Renseignements : 06 45 31 60 76 · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
+  html += `<div class="footer">${project.rules.schoolInAmplitude === false ? "Amplitude calculée hors suivi scolaire.<br>" : ""}Généré par KidsTime · Outil conçu par Éléonore Aguillon · Renseignements : 06 45 31 60 76</div></body></html>`;
   const w = window.open("", "_blank"); if (w) { w.document.write(html); w.document.close(); setTimeout(() => w.print(), 500); }
 }
 
@@ -193,6 +201,7 @@ export function exportDayBlankSheet(project: Project, dateStr: string) {
       <div>
         <h1>KIDSTIME — Fiche de tournage (papier)</h1>
         <div class="sub"><b>${project.name}</b> — ${dateLabel}</div>
+        ${exportStamp()}
       </div>
       <div class="right">
         AD enfants : <span class="field">&nbsp;</span><br>
@@ -229,7 +238,7 @@ export function exportDayBlankSheet(project: Project, dateStr: string) {
     </div>
 
     <div class="footer">
-      Généré par KidsTime · ${new Date().toLocaleDateString("fr-FR")} · Backup papier à conserver
+      Généré par KidsTime · Backup papier à conserver
     </div>
   </div>
   </body></html>`;
@@ -301,6 +310,7 @@ export function exportChildAllDays(project: Project, child: Child, dateRanges?: 
   <button class="back-btn" onclick="window.close()">← Retour</button>
   <h1>KidsTime — Récap journées de ${child.first_name} ${child.last_name}</h1>
   <h2>${child.role ? `<span style="background:${ROLE_PRINT_COLORS[child.role]};color:#fff;padding:2px 8px;border-radius:8px;font-weight:bold">${ROLE_LABELS[child.role]}</span> · ` : ""}${getAge(child.dob)} ans · Tranche ${AGE_BAND_LABELS[getAgeBand(child.dob)]} · ${project.name}</h2>
+  ${exportStamp()}
   <table><thead><tr>
     <th>Date</th><th>Période</th><th>Début</th><th>Fin</th><th>Amplitude</th><th>Travail / Max</th><th>🍽 Déjeuner</th>${schoolColRelevant ? "<th>Suivi sco.</th>" : ""}<th>Pauses valides</th><th>Plages déjeuner / pauses${schoolColRelevant ? " / sco." : ""}</th><th>Repos avant</th>${project.rules.trackTravel ? "<th>Trajets (hors ampl.)</th>" : ""}
   </tr></thead><tbody>`;
@@ -308,7 +318,7 @@ export function exportChildAllDays(project: Project, child: Child, dateRanges?: 
   html += `</tbody></table>
   <h3 style="font-size:11px;margin:16px 0 6px">Observations</h3>
   ${days.map(([d, day]) => `<div class="obs"><b>${new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" })}</b> : ${observationsHTML(day.observations)}</div>`).join("")}
-  <div class="footer">${project.rules.schoolInAmplitude === false ? "Amplitude calculée hors suivi scolaire.<br>" : ""}Généré par KidsTime · Outil conçu par Éléonore Aguillon · Renseignements : 06 45 31 60 76 · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
+  <div class="footer">${project.rules.schoolInAmplitude === false ? "Amplitude calculée hors suivi scolaire.<br>" : ""}Généré par KidsTime · Outil conçu par Éléonore Aguillon · Renseignements : 06 45 31 60 76</div></body></html>`;
   const w = window.open("", "_blank"); if (w) { w.document.write(html); w.document.close(); setTimeout(() => w.print(), 500); }
 }
 
@@ -371,7 +381,7 @@ export function exportProjectGlobalPDF(project: Project, selectedIds?: string[],
     if (first === last) return `Journée du ${fmt(first)}`;
     return `Période du ${fmt(first)} au ${fmt(last)}`;
   })()}</h1>
-  <h2>${project.name} · Généré le ${new Date().toLocaleDateString("fr-FR")}</h2>`;
+  <h2>${project.name}</h2>${exportStamp()}`;
 
   for (const child of sortByRoleThenAlpha(project.children.filter(c => !c.archived && (!filterSet || filterSet.has(c.id))))) {
     type DayData = { inDay: boolean; session?: Session; vacation: boolean; maxWork: number; maxAmp: number; stats: SessionStats | null; restBeforeMin: number | null; minRest: number };
@@ -474,6 +484,6 @@ export function exportProjectGlobalPDF(project: Project, selectedIds?: string[],
 
   html += `<h3 style="font-size:11px;margin:12px 0 6px">Observations</h3>` + sortedDates.map(d => `<div class="obs"><b>${new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</b> : ${observationsHTML(project.shootingDays[d].observations)}</div>`).join("");
 
-  html += `<div class="footer">${project.rules.schoolInAmplitude === false ? "Amplitude calculée hors suivi scolaire.<br>" : ""}Généré par KidsTime · Outil conçu par Éléonore Aguillon · Renseignements : 06 45 31 60 76 · ${new Date().toLocaleDateString("fr-FR")}</div></body></html>`;
+  html += `<div class="footer">${project.rules.schoolInAmplitude === false ? "Amplitude calculée hors suivi scolaire.<br>" : ""}Généré par KidsTime · Outil conçu par Éléonore Aguillon · Renseignements : 06 45 31 60 76</div></body></html>`;
   const w = window.open("", "_blank"); if (w) { w.document.write(html); w.document.close(); setTimeout(() => w.print(), 500); }
 }
