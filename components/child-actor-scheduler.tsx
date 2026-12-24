@@ -2401,7 +2401,11 @@ function SettingsTab({ rules, onUpdateRules, project, onRename, onDelete, isOwne
   const BL: Record<AgeBand, string> = AGE_BAND_LABELS;
   return (
     <div className="space-y-4">
+      {!isOwner && (
+        <div className="bg-amber-900/30 border border-amber-700 rounded-xl px-3 py-2 text-xs text-amber-300">🔒 Seule la personne qui a créé le projet peut modifier ses paramètres. Tu peux seulement choisir ton mode d&apos;affichage.</div>
+      )}
       {/* Nom du projet */}
+      <fieldset disabled={!isOwner} className="min-w-0 disabled:opacity-60">
       <div className="bg-slate-900/50 border border-slate-700 rounded-2xl p-4">
         <h2 className="font-bold text-sm text-white mb-3" style={{ fontFamily: "Syne, sans-serif" }}>Nom de la production</h2>
         <div className="flex gap-2">
@@ -2425,6 +2429,8 @@ function SettingsTab({ rules, onUpdateRules, project, onRename, onDelete, isOwne
         {renameMsg === "error" && <div className="text-xs text-red-400 mt-2">Erreur lors de la mise à jour</div>}
       </div>
 
+      </fieldset>
+
       <div className="bg-slate-900/50 border border-slate-700 rounded-2xl p-4">
         <h2 className="font-bold text-sm text-white mb-3" style={{ fontFamily: "Syne, sans-serif" }}>Affichage</h2>
         <div className="grid grid-cols-2 gap-2">
@@ -2434,6 +2440,7 @@ function SettingsTab({ rules, onUpdateRules, project, onRename, onDelete, isOwne
         </div>
       </div>
 
+      <fieldset disabled={!isOwner} className="min-w-0 space-y-4 disabled:opacity-60">
       <div className="bg-slate-900/50 border border-slate-700 rounded-2xl p-4">
         <h2 className="font-bold text-sm text-white mb-3" style={{ fontFamily: "Syne, sans-serif" }}>Temps de trajet</h2>
         <button onClick={() => onUpdateRules(r => ({ ...r, trackTravel: !r.trackTravel }))} className={`w-full py-2.5 rounded-xl text-sm font-semibold border ${rules.trackTravel ? "bg-blue-600 border-blue-500 text-white" : "bg-slate-800 border-slate-600 text-slate-400"}`}>
@@ -2470,6 +2477,7 @@ function SettingsTab({ rules, onUpdateRules, project, onRename, onDelete, isOwne
           </div>
         ))}
       </div>
+      </fieldset>
       {(["maxWorkMinutes", "mandatoryBreakAfterMinutes"] as const).map(rk => (
         <div key={rk}>
           <h3 className="text-xs font-semibold text-slate-300 mb-2 uppercase tracking-wider">{rk === "maxWorkMinutes" ? "Temps de travail max" : "Pause obligatoire après"}</h3>
