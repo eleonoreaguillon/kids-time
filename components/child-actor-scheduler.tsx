@@ -1350,7 +1350,7 @@ function HomeView({ projects, userEmail, onCreate, onOpen, onArchive, onSignOut 
             <span className="text-slate-700">·</span>
             <button onClick={() => setShowRgpd(true)} className="hover:text-red-400 transition-colors">Supprimer toutes mes données</button>
           </div>
-          <div className="text-slate-700">KidsTime · Conçu par Éléonore Aguillon</div>
+          <div className="text-slate-700">KidsTime · Conçu par Éléonore Aguillon · <a href="tel:+33645316076" className="whitespace-nowrap underline underline-offset-2">06 45 31 60 76</a></div>
         </div>
       </div>
 
