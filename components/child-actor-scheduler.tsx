@@ -185,7 +185,6 @@ function AuthPage({ onAuth }: { onAuth: (s: any) => void }) {
         )}
       </div>
       <div className="relative z-10 w-full max-w-sm mt-4 space-y-3">
-        <div className="text-center text-xs text-slate-400">Pas encore de compte ? Contactez Éléonore Aguillon.</div>
         <TutorialButton />
       </div>
     </div>
