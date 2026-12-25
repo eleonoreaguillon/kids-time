@@ -126,7 +126,7 @@ export default function App() {
 // Fix #2: persistent login — supabase handles session persistence by default via localStorage
 // We also add autocomplete attributes so the browser/iPhone offers to save the password
 function AuthPage({ onAuth }: { onAuth: (s: any) => void }) {
-  const [mode, setMode] = useState<"login" | "signup" | "forgot">("login");
+  const [mode, setMode] = useState<"login" | "forgot">("login");
   const [email, setEmail] = useState(""); const [pass, setPass] = useState("");
   const [error, setError] = useState(""); const [loading, setLoading] = useState(false);
   async function submit(e: React.FormEvent) {
@@ -136,11 +136,6 @@ function AuthPage({ onAuth }: { onAuth: (s: any) => void }) {
         const { data, error } = await supabase.auth.signInWithPassword({ email, password: pass });
         if (error) throw error;
         onAuth(data.session);
-      } else if (mode === "signup") {
-        const { error } = await supabase.auth.signUp({ email, password: pass });
-        if (error) throw error;
-        setError("✅ Compte créé ! Vérifiez votre e-mail puis connectez-vous.");
-        setMode("login");
       } else if (mode === "forgot") {
         const redirectTo = typeof window !== "undefined" ? `${window.location.origin}/reset-password` : undefined;
         const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
@@ -158,15 +153,10 @@ function AuthPage({ onAuth }: { onAuth: (s: any) => void }) {
         <h1 className="text-5xl font-extrabold tracking-tight" style={{ fontFamily: "Syne, sans-serif" }}><span className="text-white">KIDS</span><span className="text-blue-500">TIME</span></h1>
         <div className="mt-4 max-w-sm mx-auto text-slate-400 text-sm leading-relaxed border-t border-slate-800 pt-4">
           Outil dédié aux coachs et responsables enfants dans l&apos;audiovisuel.
-          <div className="mt-2 text-blue-400 font-semibold text-xs tracking-wider">Éléonore Aguillon</div>
+          <div className="mt-2 text-blue-400 font-semibold text-xs tracking-wider">Éléonore Aguillon · <a href="tel:+33645316076" className="whitespace-nowrap underline underline-offset-2">06 45 31 60 76</a></div>
         </div>
       </div>
       <div className="relative z-10 w-full max-w-sm bg-slate-900/70 border border-slate-700 rounded-2xl p-6 backdrop-blur">
-        {mode !== "forgot" && (
-          <div className="flex mb-5 bg-slate-800 rounded-xl p-1">
-            {(["login", "signup"] as const).map(m => <button key={m} onClick={() => { setMode(m); setError(""); }} className={`flex-1 py-2.5 rounded-lg text-sm font-semibold transition-all ${mode === m ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"}`}>{m === "login" ? "Connexion" : "Créer un compte"}</button>)}
-          </div>
-        )}
         {mode === "forgot" && (
           <div className="mb-5 text-center">
             <div className="text-sm font-bold text-white mb-1">Mot de passe oublié</div>
@@ -176,11 +166,11 @@ function AuthPage({ onAuth }: { onAuth: (s: any) => void }) {
         <form onSubmit={submit} className="space-y-3" autoComplete="on">
           <TextInput label="Adresse e-mail" type="email" autoComplete="email" placeholder="vous@exemple.com" value={email} onChange={e => setEmail(e.target.value)} required />
           {mode !== "forgot" && (
-            <TextInput label="Mot de passe" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} placeholder="••••••••" value={pass} onChange={e => setPass(e.target.value)} required />
+            <TextInput label="Mot de passe" type="password" autoComplete="current-password" placeholder="••••••••" value={pass} onChange={e => setPass(e.target.value)} required />
           )}
           {error && <div className={`text-xs px-3 py-2 rounded-lg ${error.startsWith("✅") ? "bg-emerald-900/40 text-emerald-300" : "bg-red-900/40 text-red-300"}`}>{error}</div>}
           <button type="submit" disabled={loading} className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white py-3.5 rounded-xl font-bold text-sm transition-colors">
-            {loading ? "Chargement…" : mode === "login" ? "Se connecter" : mode === "signup" ? "Créer mon compte" : "M'envoyer le lien"}
+            {loading ? "Chargement…" : mode === "login" ? "Se connecter" : "M'envoyer le lien"}
           </button>
         </form>
         {mode === "login" && (
@@ -194,7 +184,10 @@ function AuthPage({ onAuth }: { onAuth: (s: any) => void }) {
           </button>
         )}
       </div>
-      <div className="relative z-10 w-full max-w-sm mt-4"><TutorialButton /></div>
+      <div className="relative z-10 w-full max-w-sm mt-4 space-y-3">
+        <div className="text-center text-xs text-slate-400">Pas encore de compte ? Contactez Éléonore Aguillon.</div>
+        <TutorialButton />
+      </div>
     </div>
   );
 }
