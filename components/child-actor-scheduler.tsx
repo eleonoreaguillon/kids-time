@@ -83,6 +83,16 @@ function Btn({ children, variant = "primary", className = "", ...props }: { chil
 }
 
 // ─── Root ─────────────────────────────────────────────────────────────────────
+// Lien de la video de presentation (YouTube). Vide = message « bientot ».
+const TUTORIAL_URL = "";
+
+function TutorialButton({ className = "" }: { className?: string }) {
+  const style = `block w-full text-center text-sm font-semibold text-blue-400 border border-blue-800/60 rounded-xl px-4 py-3 hover:bg-blue-900/30 transition-colors ${className}`;
+  const label = "🎬 Regarder la vidéo tutorielle";
+  if (TUTORIAL_URL) return <a href={TUTORIAL_URL} target="_blank" rel="noopener noreferrer" className={style}>{label}</a>;
+  return <button type="button" onClick={() => alert("La vidéo sera bientôt disponible.")} className={style}>{label}</button>;
+}
+
 export default function App() {
   const [session, setSession] = useState<any>(undefined);
   useEffect(() => {
@@ -184,6 +194,7 @@ function AuthPage({ onAuth }: { onAuth: (s: any) => void }) {
           </button>
         )}
       </div>
+      <div className="relative z-10 w-full max-w-sm mt-4"><TutorialButton /></div>
     </div>
   );
 }
@@ -1318,6 +1329,7 @@ function HomeView({ projects, userEmail, onCreate, onOpen, onArchive, onSignOut 
             <button onClick={onSignOut} className="text-xs text-slate-500 hover:text-red-400 transition-colors">Déconnexion</button>
           </div>
         </div>
+        <TutorialButton className="mb-6" />
         <div className="bg-slate-900/60 border border-slate-700 rounded-2xl p-4 mb-6">
           <div className="text-[10px] text-slate-400 uppercase tracking-wider mb-3">Nouvelle production</div>
           <div className="flex gap-2">
