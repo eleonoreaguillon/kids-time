@@ -153,7 +153,7 @@ function AuthPage({ onAuth }: { onAuth: (s: any) => void }) {
         <h1 className="text-5xl font-extrabold tracking-tight" style={{ fontFamily: "Syne, sans-serif" }}><span className="text-white">KIDS</span><span className="text-blue-500">TIME</span></h1>
         <div className="mt-4 max-w-sm mx-auto text-slate-400 text-sm leading-relaxed border-t border-slate-800 pt-4">
           Outil dédié aux coachs et responsables enfants dans l&apos;audiovisuel.
-          <div className="mt-2 text-blue-400 font-semibold text-xs tracking-wider">Éléonore Aguillon · <a href="tel:+33645316076" className="whitespace-nowrap underline underline-offset-2">06 45 31 60 76</a></div>
+          <div className="mt-2 text-blue-400 font-semibold text-xs tracking-wider">Conçu par Éléonore Aguillon · <a href="tel:+33645316076" className="whitespace-nowrap underline underline-offset-2">06 45 31 60 76</a></div>
         </div>
       </div>
       <div className="relative z-10 w-full max-w-sm bg-slate-900/70 border border-slate-700 rounded-2xl p-6 backdrop-blur">
@@ -1350,7 +1350,7 @@ function HomeView({ projects, userEmail, onCreate, onOpen, onArchive, onSignOut 
             <span className="text-slate-700">·</span>
             <button onClick={() => setShowRgpd(true)} className="hover:text-red-400 transition-colors">Supprimer toutes mes données</button>
           </div>
-          <div className="text-slate-700">KidsTime · Éléonore Aguillon</div>
+          <div className="text-slate-700">KidsTime · Conçu par Éléonore Aguillon</div>
         </div>
       </div>
 
