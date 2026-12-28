@@ -1032,6 +1032,8 @@ function OfflineBanner() {
   const [pending, setPending] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [justSynced, setJustSynced] = useState(false);
+  const [noStorage, setNoStorage] = useState(false);
+  useEffect(() => { try { window.localStorage.setItem("kt_test", "1"); window.localStorage.removeItem("kt_test"); } catch { setNoStorage(true); } }, []);
 
   useEffect(() => {
     setPending(ktQueueCount());
@@ -1064,6 +1066,14 @@ function OfflineBanner() {
     };
   }, []);
 
+  // Cookies bloques : rien n'est conserve sur l'appareil
+  if (noStorage) {
+    return (
+      <div className="bg-amber-900/90 border-b border-amber-700 px-4 py-2 text-amber-200 text-xs text-center">
+        ⚠️ Ce navigateur bloque l&apos;enregistrement : la connexion et les saisies hors-ligne ne seront pas conservées. Sur iPad : Réglages → Safari → désactiver « Bloquer tous les cookies ».
+      </div>
+    );
+  }
   // Bandeau hors-ligne
   if (!isOnline) {
     return (
