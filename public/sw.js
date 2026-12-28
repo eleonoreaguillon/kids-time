@@ -1,4 +1,4 @@
-const CACHE = 'kidstime-v23';
+const CACHE = 'kidstime-v24';
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(['/'])));
