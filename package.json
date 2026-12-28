@@ -26,5 +26,12 @@
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^3.2.7"
-  }
+  },
+  "browserslist": [
+    "chrome 90",
+    "edge 90",
+    "firefox 90",
+    "safari 15",
+    "ios_saf 15"
+  ]
 }
