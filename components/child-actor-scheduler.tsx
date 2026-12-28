@@ -84,7 +84,7 @@ function Btn({ children, variant = "primary", className = "", ...props }: { chil
 
 // ─── Root ─────────────────────────────────────────────────────────────────────
 // Lien de la video de presentation (YouTube). Vide = message « bientot ».
-const TUTORIAL_URL = "";
+const TUTORIAL_URL = "https://youtu.be/vQqBFSW9A70";
 
 function TutorialButton({ className = "" }: { className?: string }) {
   const style = `block w-full text-center text-sm font-semibold text-blue-400 border border-blue-800/60 rounded-xl px-4 py-3 hover:bg-blue-900/30 transition-colors ${className}`;
