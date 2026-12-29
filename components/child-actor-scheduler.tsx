@@ -2334,6 +2334,7 @@ function GroupsTab({ project, onAdd, onRemove, onUpdateGroup }: { project: Proje
   const [editing, setEditing] = useState<string | null>(null);
   const [editingName, setEditingName] = useState<string | null>(null);
   const [nameValue, setNameValue] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<Group | null>(null);
   const childGroupMap: Record<string, string[]> = {};
   for (const g of project.groups) { for (const cid of g.child_ids || []) { if (!childGroupMap[cid]) childGroupMap[cid] = []; childGroupMap[cid].push(g.name); } }
   return (
@@ -2363,7 +2364,7 @@ function GroupsTab({ project, onAdd, onRemove, onUpdateGroup }: { project: Proje
                 )}
                 <div className="flex gap-2">
                   <button onClick={() => setEditing(editing === g.id ? null : g.id)} className="text-slate-400 text-xs px-2 py-1.5 rounded border border-slate-600">{editing === g.id ? "✓" : "👥"}</button>
-                  <button onClick={() => onRemove(g.id)} className="text-slate-500 hover:text-red-400 w-8 h-8 flex items-center justify-center">✕</button>
+                  <button onClick={() => setPendingDelete(g)} aria-label={`Supprimer le groupe ${g.name}`} className="text-slate-500 hover:text-red-400 w-8 h-8 flex items-center justify-center">✕</button>
                 </div>
               </div>
               {editing === g.id && (
@@ -2390,6 +2391,22 @@ function GroupsTab({ project, onAdd, onRemove, onUpdateGroup }: { project: Proje
           );
         })}</div>
       }
+      {pendingDelete && (
+        <Modal title="Supprimer ce groupe ?" onClose={() => setPendingDelete(null)}>
+          <div className="space-y-4">
+            <div className="text-sm text-slate-300">
+              Le groupe <b className="text-white">{pendingDelete.name}</b> sera supprimé. Les enfants restent dans le projet et dans leurs journées.
+            </div>
+            <div className="flex gap-2">
+              <Btn variant="ghost" className="flex-1" onClick={() => setPendingDelete(null)}>Annuler</Btn>
+              <button onClick={() => { onRemove(pendingDelete.id); setPendingDelete(null); }}
+                className="flex-1 bg-red-700 hover:bg-red-600 text-white py-3 rounded-xl font-bold text-sm">
+                Supprimer
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
