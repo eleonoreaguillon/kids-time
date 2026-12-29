@@ -738,6 +738,10 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
     const newIds = ids.includes(childId) ? ids.filter(i => i !== childId) : [...ids, childId];
     await persistDay({ ...day, child_ids: newIds });
   }
+  async function removeChildrenFromDay(dateStr: string, childIds: string[]) {
+    const day = ensureLocalDay(dateStr);
+    await persistDay({ ...day, child_ids: (day.child_ids || []).filter(id => !childIds.includes(id)) });
+  }
   async function addGroupToDay(dateStr: string, groupId: string) {
     const group = activeProject!.groups.find(g => g.id === groupId); if (!group) return;
     const day = ensureLocalDay(dateStr);
@@ -1008,6 +1012,7 @@ function MainApp({ session, onSignOut }: { session: any; onSignOut: () => void }
     onEndSessions={(cids, t) => endSessions(activeDate, cids, t)}
     onReopenSession={cid => reopenSession(activeDate, cid)}
     onToggleChild={cid => toggleChildOnDay(activeDate, cid)}
+    onRemoveChildren={cids => removeChildrenFromDay(activeDate, cids)}
     onAddGroup={gid => addGroupToDay(activeDate, gid)}
     onRemoveGroup={gid => removeGroupFromDay(activeDate, gid)}
     onEditEventTime={(cid, idx, t) => editEventTime(activeDate, cid, idx, t)}
@@ -2880,7 +2885,7 @@ function ManageChildrenList({ project, childIds, onToggleChild, onPendingUncheck
   project: Project;
   childIds: string[];
   onToggleChild: (cid: string) => void;
-  onPendingUncheck: (c: Child) => void;
+  onPendingUncheck: (cs: Child[]) => void;
 }) {
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<ChildRole | "all">("all");
@@ -2919,7 +2924,8 @@ function ManageChildrenList({ project, childIds, onToggleChild, onPendingUncheck
     for (const c of children) if (!childIds.includes(c.id)) onToggleChild(c.id);
   }
   function deselectAllInSection(children: Child[]) {
-    for (const c of children) if (childIds.includes(c.id)) onPendingUncheck(c);
+    const checked = children.filter(c => childIds.includes(c.id));
+    if (checked.length > 0) onPendingUncheck(checked);
   }
 
   return (
@@ -2987,7 +2993,7 @@ function ManageChildrenList({ project, childIds, onToggleChild, onPendingUncheck
                         className="accent-blue-500 w-5 h-5 flex-shrink-0"
                         checked={checked}
                         onChange={() => {
-                          if (checked) onPendingUncheck(c);
+                          if (checked) onPendingUncheck([c]);
                           else onToggleChild(c.id);
                         }}
                       />
@@ -3005,7 +3011,7 @@ function ManageChildrenList({ project, childIds, onToggleChild, onPendingUncheck
   );
 }
 
-function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSession, onCancelSession, onApplyEvent, onResumeAs, onResumeOneAs, onTransition, onTransitionOne, onCancelLastEvent, onEndSessions, onReopenSession, onToggleChild, onAddGroup, onRemoveGroup, onEditEventTime, onEditEventType, onDeleteEvent, onEditStartTime, onEditEndTime, onExportPDF, onPrintBlank, onChangeDate, onSwitchTab, onLockDay, onUnlockDay, onSetTravel, onSetObservations }: {
+function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSession, onCancelSession, onApplyEvent, onResumeAs, onResumeOneAs, onTransition, onTransitionOne, onCancelLastEvent, onEndSessions, onReopenSession, onToggleChild, onRemoveChildren, onAddGroup, onRemoveGroup, onEditEventTime, onEditEventType, onDeleteEvent, onEditStartTime, onEditEndTime, onExportPDF, onPrintBlank, onChangeDate, onSwitchTab, onLockDay, onUnlockDay, onSetTravel, onSetObservations }: {
   project: Project; dateStr: string; onBack: () => void;
   onStartSessions: (cids: string[], t?: string, kind?: "travail" | "dejeuner" | "school") => void;
   onStartSession: (cid: string, t?: string, kind?: "travail" | "dejeuner" | "school") => void;
@@ -3017,6 +3023,7 @@ function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSessio
   onTransitionOne: (cid: string, t: string | undefined, target: "travail" | "pause" | "dejeuner" | "school" | "end") => void;
   onCancelLastEvent: (cid: string) => void; onEndSessions: (cids: string[], t?: string) => void;
   onReopenSession: (cid: string) => void; onToggleChild: (cid: string) => void;
+  onRemoveChildren: (cids: string[]) => void;
   onAddGroup: (gid: string) => void; onRemoveGroup: (gid: string) => void;
   onEditEventTime: (cid: string, idx: number, t: string) => void; onEditStartTime: (cid: string, t: string) => void; onEditEndTime: (cid: string, t: string) => void;
   onEditEventType: (cid: string, idx: number, newType: SessionEvent["type"]) => void;
@@ -3037,7 +3044,7 @@ function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSessio
   const [search, setSearch] = useState("");
   const [roleTab, setRoleTab] = useState<ChildRole | "all">("all");
   const [expandedId, setExpandedId] = useState<string | null>(null); // Fix #1: collapsed cards
-  const [pendingUncheck, setPendingUncheck] = useState<Child | null>(null);
+  const [pendingUncheck, setPendingUncheck] = useState<Child[] | null>(null);
   const [lockModal, setLockModal] = useState<null | "lock" | "unlock1" | "unlock2">(null);
   const [lockError, setLockError] = useState("");
   const [lockBusy, setLockBusy] = useState(false);
@@ -3276,27 +3283,32 @@ function ShootingView({ project, dateStr, onBack, onStartSessions, onStartSessio
         </Modal>
       )}
 
-      {pendingUncheck && (
-        <Modal title="Retirer l'enfant ?" onClose={() => setPendingUncheck(null)}>
-          <div className="space-y-4">
-            <div className="text-sm text-slate-300">
-              Voulez-vous vraiment retirer <b className="text-white">{pendingUncheck.first_name} {pendingUncheck.last_name}</b> de cette journée ?
-              {day.sessions?.[pendingUncheck.id]?.start_time && (
-                <div className="mt-2 bg-red-900/30 border border-red-700/50 rounded-lg px-3 py-2 text-xs text-red-300">
-                  ⚠ Cet enfant a des données de session enregistrées — elles seront perdues.
-                </div>
-              )}
+      {pendingUncheck && (() => {
+        const names = pendingUncheck.map(c => `${c.first_name} ${c.last_name}`);
+        const withData = pendingUncheck.filter(c => day.sessions?.[c.id]?.start_time).map(c => `${c.first_name} ${c.last_name}`);
+        const many = pendingUncheck.length > 1;
+        return (
+          <Modal title={many ? `Retirer ${pendingUncheck.length} enfants ?` : "Retirer l'enfant ?"} onClose={() => setPendingUncheck(null)}>
+            <div className="space-y-4">
+              <div className="text-sm text-slate-300">
+                Voulez-vous vraiment retirer <b className="text-white">{names.join(", ")}</b> de cette journée ?
+                {withData.length > 0 && (
+                  <div className="mt-2 bg-red-900/30 border border-red-700/50 rounded-lg px-3 py-2 text-xs text-red-300">
+                    ⚠ Des heures sont déjà enregistrées pour {withData.join(", ")} : elles n&apos;apparaîtront plus sur cette journée.
+                  </div>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <Btn variant="ghost" className="flex-1" onClick={() => setPendingUncheck(null)}>Annuler</Btn>
+                <button onClick={() => { onRemoveChildren(pendingUncheck.map(c => c.id)); setPendingUncheck(null); }}
+                  className="flex-1 bg-red-700 hover:bg-red-600 text-white py-3 rounded-xl font-bold text-sm">
+                  Retirer
+                </button>
+              </div>
             </div>
-            <div className="flex gap-2">
-              <Btn variant="ghost" className="flex-1" onClick={() => setPendingUncheck(null)}>Annuler</Btn>
-              <button onClick={() => { onToggleChild(pendingUncheck.id); setPendingUncheck(null); }}
-                className="flex-1 bg-red-700 hover:bg-red-600 text-white py-3 rounded-xl font-bold text-sm">
-                Retirer
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
+          </Modal>
+        );
+      })()}
 
       {actionModal && <TimeActionModal
         mode={actionModal.mode}
